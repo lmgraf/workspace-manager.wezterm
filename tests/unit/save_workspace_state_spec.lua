@@ -12,6 +12,7 @@ describe("workspace state saving", function()
   local loaded_state
   local load_count
   local saved_entries
+  local wezterm
 
   before_each(function()
     modules.reset()
@@ -23,10 +24,11 @@ describe("workspace state saving", function()
     write_state = spy.new(function() return write_ok, write_error end)
     create_directory = spy.new(function() end)
 
-    package.loaded.wezterm = fake_wezterm.new({
+    wezterm = fake_wezterm.new({
       mux = { get_workspace_names = function() return {} end },
       read_dir = function() return saved_entries end,
     }).wezterm
+    package.loaded.wezterm = wezterm
     package.loaded["workspace_manager.session.workspace_state"] = {
       get_workspace_state_for = function(name)
         if state_error then error(state_error) end
@@ -36,6 +38,7 @@ describe("workspace state saving", function()
             window_states = { { window_id = 1 } },
           }
       end,
+      restore_workspace = function() end,
     }
     package.loaded["workspace_manager.session.tab_state"] = {}
     package.loaded["workspace_manager.session.file_io"] = {
@@ -85,6 +88,32 @@ describe("workspace state saving", function()
     assert.are.equal(
       "/home/test/project",
       write_state.calls[1].vals[2].path
+    )
+  end)
+
+  it("moves and removes live workspace paths", function()
+    state.set_workspace_path("old", "/home/test/project")
+
+    state.rename_workspace_path("old", "new")
+    assert.is_nil(state.get_workspace_path("old"))
+    assert.are.equal("/home/test/project", state.get_workspace_path("new"))
+
+    state.remove_workspace_path("new")
+    assert.is_nil(state.get_workspace_path("new"))
+  end)
+
+  it("tracks a saved root when restoring a workspace", function()
+    loaded_state = {
+      workspace = "saved",
+      path = "/home/test/project",
+      window_states = { { window_id = 1 } },
+    }
+
+    state.restore_workspace_state("saved", {})
+
+    assert.are.equal(
+      "/home/test/project",
+      state.get_workspace_path("saved")
     )
   end)
 

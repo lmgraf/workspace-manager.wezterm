@@ -128,6 +128,20 @@ function M.new()
         return ctx.save_ok, ctx.save_ok and nil or "disk full"
       end,
       restore_workspace_state = function(...) ctx:record("restore", ...) end,
+      set_workspace_path = function(name, path)
+        ctx:record("set_path", name, path)
+        fake.GLOBAL.workspace_paths[name] = path
+      end,
+      remove_workspace_path = function(name)
+        ctx:record("remove_path", name)
+        fake.GLOBAL.workspace_paths[name] = nil
+      end,
+      rename_workspace_path = function(old_name, new_name)
+        ctx:record("rename_path", old_name, new_name)
+        fake.GLOBAL.workspace_paths[new_name] =
+          fake.GLOBAL.workspace_paths[old_name]
+        fake.GLOBAL.workspace_paths[old_name] = nil
+      end,
       delete_workspace_state = function(...) ctx:record("delete", ...) end,
       rename_workspace_state = function(...) ctx:record("rename_state", ...) end,
       load_workspace_state = function()
@@ -193,7 +207,13 @@ function M.new()
     self.excluded, self.saved_focus = nil, false
     self.save_ok, self.list_ok, self.kill_fail_id = true, true, nil
     self.live_workspaces = { "A", "B" }
-    fake.GLOBAL = { workspace_access_times = { A = 1, B = 2, Saved = 3 } }
+    fake.GLOBAL = {
+      workspace_access_times = { A = 1, B = 2, Saved = 3 },
+      workspace_paths = {
+        A = "/home/test/a",
+        B = "/home/test/b",
+      },
+    }
     self.settings = { session_enabled = true, zoxide_path = "zoxide" }
     package.loaded.wezterm = fake
     package.loaded["workspace_manager.settings"] = self.settings

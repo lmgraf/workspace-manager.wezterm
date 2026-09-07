@@ -297,6 +297,13 @@ describe("workspace switcher", function()
         scenario.path,
         scenario.id ~= "Saved"
       )
+      if scenario.id ~= "Saved" then
+        local expected_root = scenario.path or ctx.fake.home_dir
+        assert.are.same(
+          { scenario.name, expected_root },
+          { ctx:recorded("set_path")[1][1], ctx:recorded("set_path")[1][2] }
+        )
+      end
       if scenario.zoxide then
         assert.are.equal("~/raw", ctx:recorded("command")[1][1][4])
       end
@@ -320,6 +327,10 @@ describe("workspace switcher", function()
       ctx:choose("B", "new")
       ctx.prompt.action(ctx.window, ctx.pane, "New")
       check_switch("New", "created", 1)
+      assert.are.same(
+        { "New", ctx.fake.home_dir },
+        { ctx:recorded("set_path")[1][1], ctx:recorded("set_path")[1][2] }
+      )
 
       ctx:reset()
       ctx:choose("B", "new_at_path")
@@ -380,6 +391,8 @@ describe("workspace switcher", function()
           assert.are.equal(1, #ctx:recorded("notify"))
         else
           assert.are.equal(id, ctx:recorded("delete")[1][1])
+          assert.are.equal(id, ctx:recorded("remove_path")[1][1])
+          assert.is_nil(ctx.fake.GLOBAL.workspace_paths[id])
           assert.is_nil(ctx.fake.GLOBAL.workspace_access_times[id])
           assert.are.equal(1, #ctx:recorded(event_prefix .. "deleted"))
           if id == "B" then assert.are.equal(3, #ctx:recorded("command")) end
@@ -395,6 +408,8 @@ describe("workspace switcher", function()
     assert.are.equal("B", ctx:recorded("save")[1][1])
     assert.are.equal(3, #ctx:recorded("command"))
     assert.are.equal(0, #ctx:recorded("delete"))
+    assert.are.equal("B", ctx:recorded("remove_path")[1][1])
+    assert.is_nil(ctx.fake.GLOBAL.workspace_paths.B)
     assert.are.equal(2, ctx.fake.GLOBAL.workspace_access_times.B)
     assert.are.equal(1, #ctx:recorded(event_prefix .. "unloaded"))
     local order = {}
@@ -426,6 +441,7 @@ describe("workspace switcher", function()
       assert.are.equal(0, #ctx:recorded("save"))
       assert.are.equal(3, #ctx:recorded("command"))
       assert.are.equal(1, #ctx:recorded(event_prefix .. "unloaded"))
+      assert.are.equal("B", ctx:recorded("remove_path")[1][1])
       ctx:flush_reopen()
     end
 
@@ -440,6 +456,7 @@ describe("workspace switcher", function()
       end
       ctx:choose("B", "unload")
       assert.are.equal(0, #ctx:recorded(event_prefix .. "unloaded"))
+      assert.are.equal(0, #ctx:recorded("remove_path"))
       assert.are.equal(0, #ctx:recorded("delete"))
       assert.are.equal(2, ctx.fake.GLOBAL.workspace_access_times.B)
       assert.are.equal(
@@ -480,6 +497,8 @@ describe("workspace switcher", function()
     )
     assert.are.equal(1, #ctx:recorded(event_prefix .. "unloaded"))
     assert.are.equal("A", ctx:recorded(event_prefix .. "unloaded")[1][3])
+    assert.are.equal("A", ctx:recorded("remove_path")[1][1])
+    assert.is_nil(ctx.fake.GLOBAL.workspace_paths.A)
     assert.is_nil(ctx.fake.GLOBAL.previous_workspace)
   end)
 
@@ -515,6 +534,10 @@ describe("workspace switcher", function()
     assert.are.equal("Renamed", ctx:recorded("rename")[1][2])
     assert.are.equal("A", ctx:recorded("rename_state")[1][1])
     assert.are.equal("Renamed", ctx:recorded("rename_state")[1][2])
+    assert.are.same(
+      { "A", "Renamed" },
+      { ctx:recorded("rename_path")[1][1], ctx:recorded("rename_path")[1][2] }
+    )
     assert.are.equal(1, #ctx:recorded(event_prefix .. "renamed"))
     assert.are.equal(0, #ctx.timers)
   end)
@@ -526,6 +549,14 @@ describe("workspace switcher", function()
       ctx.prompt.action(ctx.window, ctx.pane, "Renamed")
       assert.are.equal(id == "B" and 1 or 0, #ctx:recorded("rename"))
       assert.are.equal(id, ctx:recorded("rename_state")[1][1])
+      assert.are.equal(id, ctx:recorded("rename_path")[1][1])
+      if id == "B" then
+        assert.is_nil(ctx.fake.GLOBAL.workspace_paths.B)
+        assert.are.equal(
+          "/home/test/b",
+          ctx.fake.GLOBAL.workspace_paths.Renamed
+        )
+      end
       assert.are.equal(
         id == "B" and 2 or 3,
         ctx.fake.GLOBAL.workspace_access_times.Renamed
@@ -537,6 +568,10 @@ describe("workspace switcher", function()
     ctx:choose("B", "rename")
     ctx.prompt.action(ctx.window, ctx.pane, "A")
     assert.are.equal("A", ctx:recorded("move_window")[1][1])
+    assert.are.equal("B", ctx:recorded("remove_path")[1][1])
+    assert.are.equal(0, #ctx:recorded("rename_path"))
+    assert.is_nil(ctx.fake.GLOBAL.workspace_paths.B)
+    assert.are.equal("/home/test/a", ctx.fake.GLOBAL.workspace_paths.A)
     ctx:flush_reopen()
 
     ctx:reset()
