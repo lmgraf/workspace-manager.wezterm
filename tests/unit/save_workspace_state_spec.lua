@@ -10,16 +10,23 @@ describe("workspace state saving", function()
   local write_state
   local create_directory
   local loaded_state
+  local load_count
+  local saved_entries
 
   before_each(function()
     modules.reset()
     state_value, state_error = nil, nil
     loaded_state = nil
+    load_count = 0
+    saved_entries = {}
     write_ok, write_error = true, nil
     write_state = spy.new(function() return write_ok, write_error end)
     create_directory = spy.new(function() end)
 
-    package.loaded.wezterm = fake_wezterm.new({ mux = {} }).wezterm
+    package.loaded.wezterm = fake_wezterm.new({
+      mux = { get_workspace_names = function() return {} end },
+      read_dir = function() return saved_entries end,
+    }).wezterm
     package.loaded["workspace_manager.session.workspace_state"] = {
       get_workspace_state_for = function(name)
         if state_error then error(state_error) end
@@ -33,7 +40,10 @@ describe("workspace state saving", function()
     package.loaded["workspace_manager.session.tab_state"] = {}
     package.loaded["workspace_manager.session.file_io"] = {
       write_state = write_state,
-      load_json = function() return loaded_state end,
+      load_json = function()
+        load_count = load_count + 1
+        return loaded_state
+      end,
     }
     package.loaded["workspace_manager.settings"] = {
       session_state_dir = "/tmp/workspace-manager-test",
@@ -88,6 +98,100 @@ describe("workspace state saving", function()
 
     assert.is_nil(saved.path)
     assert.is_nil(state.get_workspace_path("legacy"))
+  end)
+
+  it("caches saved paths and missing-path results after the first read", function()
+    loaded_state = {
+      workspace = "saved",
+      path = "/home/test/project",
+      window_states = { { window_id = 1 } },
+    }
+
+    assert.are.equal(
+      "/home/test/project",
+      state.get_saved_workspace_path("saved")
+    )
+    assert.are.equal(
+      "/home/test/project",
+      state.get_saved_workspace_path("saved")
+    )
+    assert.are.equal(1, load_count)
+
+    loaded_state = {
+      workspace = "legacy-cached",
+      window_states = { { window_id = 1 } },
+    }
+    assert.is_nil(state.get_saved_workspace_path("legacy-cached"))
+    assert.is_nil(state.get_saved_workspace_path("legacy-cached"))
+    assert.are.equal(2, load_count)
+  end)
+
+  it("refreshes the saved-path cache after explicit loads and saves", function()
+    loaded_state = {
+      workspace = "saved",
+      path = "/home/test/old",
+      window_states = { { window_id = 1 } },
+    }
+    assert.are.equal("/home/test/old", state.get_saved_workspace_path("saved"))
+
+    loaded_state.path = "/home/test/reloaded"
+    state.load_workspace_state("saved")
+    assert.are.equal(
+      "/home/test/reloaded",
+      state.get_saved_workspace_path("saved")
+    )
+    assert.are.equal(2, load_count)
+
+    state.set_workspace_path("saved", "/home/test/written")
+    assert.is_true(state.save_workspace_state("saved"))
+    assert.are.equal(
+      "/home/test/written",
+      state.get_saved_workspace_path("saved")
+    )
+    assert.are.equal(2, load_count)
+  end)
+
+  it("invalidates cached paths after rename and delete operations", function()
+    loaded_state = {
+      workspace = "saved",
+      path = "/home/test/old",
+      window_states = { { window_id = 1 } },
+    }
+    state.get_saved_workspace_path("saved")
+
+    state.rename_workspace_state("saved", "renamed")
+    loaded_state.path = "/home/test/after-rename"
+    assert.are.equal(
+      "/home/test/after-rename",
+      state.get_saved_workspace_path("saved")
+    )
+
+    state.delete_workspace_state("saved")
+    loaded_state.path = "/home/test/after-delete"
+    assert.are.equal(
+      "/home/test/after-delete",
+      state.get_saved_workspace_path("saved")
+    )
+    assert.are.equal(3, load_count)
+  end)
+
+  it("prunes cached paths that disappear from the saved workspace list", function()
+    loaded_state = {
+      workspace = "removed",
+      path = "/home/test/old",
+      window_states = { { window_id = 1 } },
+    }
+    state.get_saved_workspace_path("removed")
+
+    saved_entries = { "/tmp/workspace-manager-test/kept.json" }
+    state.get_saved_workspace_names()
+    loaded_state.path = "/home/test/fresh"
+
+    assert.are.equal(
+      "/home/test/fresh",
+      state.get_saved_workspace_path("removed")
+    )
+    assert.are.equal(2, load_count)
   end)
 
   it("propagates a state-file write failure", function()
