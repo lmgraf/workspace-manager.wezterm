@@ -19,6 +19,7 @@
 ---@field is_workspace true
 ---@field is_saved boolean Whether the workspace exists only on disk.
 ---@field access_time integer Last access timestamp, or zero when unknown.
+---@field path? string Canonical creation root when tracked by the plugin.
 
 ---@class WorkspaceManagerCycleChoice
 ---@field id string Raw workspace name.

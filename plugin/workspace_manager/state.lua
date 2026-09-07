@@ -6,6 +6,30 @@ local history = require("workspace_manager.history")
 
 local M = {}
 
+---Returns the canonical creation root tracked for a live workspace.
+---@param workspace_name string
+---@return string?
+function M.get_workspace_path(workspace_name)
+  local paths = wezterm.GLOBAL.workspace_paths
+  if type(paths) ~= "table" then return nil end
+  return paths[workspace_name]
+end
+
+---Stores a canonical creation root for a live workspace.
+---@param workspace_name string
+---@param path string
+---@return string? canonical_path
+function M.set_workspace_path(workspace_name, path)
+  local canonical_path = helpers.canonicalize_workspace_path(path)
+  if not canonical_path then return nil end
+
+  if type(wezterm.GLOBAL.workspace_paths) ~= "table" then
+    wezterm.GLOBAL.workspace_paths = {}
+  end
+  wezterm.GLOBAL.workspace_paths[workspace_name] = canonical_path
+  return canonical_path
+end
+
 ---@class WorkspaceManagerRestoreOptions
 ---@field window? MuxWindow Window that receives the restored state.
 ---@field tab? MuxTab Tab reused for the first restored tab.
@@ -127,6 +151,7 @@ function M.save_workspace_state(workspace_name, gui_win)
     if not state or not state.window_states or #state.window_states == 0 then
       error("workspace has no windows to save")
     end
+    state.path = M.get_workspace_path(workspace_name)
 
     -- Inject full window pixel dimensions when called from a GUI event context.
     -- mux_window:gui_window() only works for the *active* workspace, so we accept the
@@ -178,6 +203,9 @@ function M.load_workspace_state(workspace_name)
   local path = get_state_file_path(workspace_name)
   local ok, state = pcall(function() return file_io.load_json(path) end)
   if ok and state and state.window_states then
+    if state.path then
+      state.path = helpers.canonicalize_workspace_path(state.path)
+    end
     wezterm.log_info(
       "workspace_manager: loaded state for workspace '" .. workspace_name .. "'"
     )
