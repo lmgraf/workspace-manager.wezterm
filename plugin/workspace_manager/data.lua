@@ -35,7 +35,7 @@ function M.get_workspace_choices()
   if settings.session_enabled then
     for _, ws_name in ipairs(state.get_saved_workspace_names()) do
       local normalized = helpers.normalize_workspace_name(ws_name)
-      local saved_state = state.load_workspace_state(ws_name)
+      local saved_path = state.get_saved_workspace_path(ws_name)
       table.insert(choices, {
         id = ws_name,
         label = normalized,
@@ -43,7 +43,7 @@ function M.get_workspace_choices()
         is_workspace = true,
         is_saved = true,
         access_time = access_times[normalized] or access_times[ws_name] or 0,
-        path = saved_state and saved_state.path or nil,
+        path = saved_path,
       })
     end
   end

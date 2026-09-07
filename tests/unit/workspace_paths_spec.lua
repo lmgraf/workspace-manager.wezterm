@@ -24,9 +24,8 @@ describe("workspace choice paths", function()
         return fake.GLOBAL.workspace_paths[name]
       end,
       get_saved_workspace_names = function() return { "saved", "legacy" } end,
-      load_workspace_state = function(name)
-        if name == "saved" then return { path = "/home/test/saved" } end
-        return { window_states = {} }
+      get_saved_workspace_path = function(name)
+        if name == "saved" then return "/home/test/saved" end
       end,
     }
 

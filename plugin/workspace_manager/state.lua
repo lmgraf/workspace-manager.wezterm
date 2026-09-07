@@ -6,6 +6,30 @@ local history = require("workspace_manager.history")
 
 local M = {}
 
+local MISSING_WORKSPACE_PATH = {}
+local saved_workspace_path_cache = {}
+
+---Caches a canonical saved path or a sentinel for a missing path.
+---@param workspace_name string
+---@param path? string
+local function cache_saved_workspace_path(workspace_name, path)
+  saved_workspace_path_cache[workspace_name] = path or MISSING_WORKSPACE_PATH
+end
+
+---Removes cached paths for workspaces no longer present in the saved list.
+---@param workspace_names string[]
+local function prune_saved_workspace_path_cache(workspace_names)
+  local saved_names = {}
+  for _, workspace_name in ipairs(workspace_names) do
+    saved_names[workspace_name] = true
+  end
+  for workspace_name in pairs(saved_workspace_path_cache) do
+    if not saved_names[workspace_name] then
+      saved_workspace_path_cache[workspace_name] = nil
+    end
+  end
+end
+
 ---Returns the canonical creation root tracked for a live workspace.
 ---@param workspace_name string
 ---@return string?
@@ -28,6 +52,20 @@ function M.set_workspace_path(workspace_name, path)
   end
   wezterm.GLOBAL.workspace_paths[workspace_name] = canonical_path
   return canonical_path
+end
+
+---Returns a saved workspace path, loading its state once on a cache miss.
+---@param workspace_name string
+---@return string?
+function M.get_saved_workspace_path(workspace_name)
+  local cached = saved_workspace_path_cache[workspace_name]
+  if cached ~= nil then
+    if cached == MISSING_WORKSPACE_PATH then return nil end
+    return cached
+  end
+
+  local workspace_state = M.load_workspace_state(workspace_name)
+  return workspace_state and workspace_state.path or nil
 end
 
 ---@class WorkspaceManagerRestoreOptions
@@ -179,6 +217,7 @@ function M.save_workspace_state(workspace_name, gui_win)
     if not write_ok then
       error(write_err or "failed to write workspace state")
     end
+    cache_saved_workspace_path(workspace_name, state.path)
     wezterm.log_info(
       "workspace_manager: saved state for workspace '" .. workspace_name .. "'"
     )
@@ -206,11 +245,13 @@ function M.load_workspace_state(workspace_name)
     if state.path then
       state.path = helpers.canonicalize_workspace_path(state.path)
     end
+    cache_saved_workspace_path(workspace_name, state.path)
     wezterm.log_info(
       "workspace_manager: loaded state for workspace '" .. workspace_name .. "'"
     )
     return state
   end
+  cache_saved_workspace_path(workspace_name, nil)
   return nil
 end
 
@@ -219,6 +260,7 @@ end
 function M.delete_workspace_state(workspace_name)
   local path = get_state_file_path(workspace_name)
   local ok = os.remove(path)
+  saved_workspace_path_cache[workspace_name] = nil
   if ok then
     wezterm.log_info(
       "workspace_manager: deleted state file for workspace '"
@@ -235,6 +277,8 @@ function M.rename_workspace_state(old_name, new_name)
   local old_path = get_state_file_path(old_name)
   local new_path = get_state_file_path(new_name)
   os.rename(old_path, new_path)
+  saved_workspace_path_cache[old_name] = nil
+  saved_workspace_path_cache[new_name] = nil
 end
 
 ---Restores a saved workspace into a mux window.
@@ -358,7 +402,10 @@ function M.get_saved_workspace_names()
   local names = {}
 
   local ok, entries = pcall(wezterm.read_dir, state_dir)
-  if not ok or not entries then return names end
+  if not ok or not entries then
+    prune_saved_workspace_path_cache(names)
+    return names
+  end
 
   -- Build set of live workspace names (normalized)
   local live_set = {}
@@ -383,6 +430,7 @@ function M.get_saved_workspace_names()
     end
   end
 
+  prune_saved_workspace_path_cache(names)
   return names
 end
 
