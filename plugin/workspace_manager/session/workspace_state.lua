@@ -5,6 +5,7 @@ local M = {}
 
 ---@class WorkspaceManagerWorkspaceState
 ---@field workspace string
+---@field path? string Canonical workspace creation root.
 ---@field window_states WorkspaceManagerWindowState[]
 
 ---Restores a workspace from saved state.
