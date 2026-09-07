@@ -8,6 +8,145 @@ local M = {}
 M.is_windows = wezterm.target_triple:find("windows") ~= nil
 M.path_sep = M.is_windows and "\\" or "/"
 
+---Lowercases ASCII letters without altering UTF-8 bytes.
+---@param value string
+---@return string
+local function ascii_lower(value)
+  local result = {}
+  for i = 1, #value do
+    local byte = value:byte(i)
+    if byte >= 65 and byte <= 90 then
+      result[i] = string.char(byte + 32)
+    else
+      result[i] = string.char(byte)
+    end
+  end
+  return table.concat(result)
+end
+
+---Replaces Windows path separators without interpreting path contents as patterns.
+---@param value string
+---@return string
+local function replace_backslashes(value)
+  local result = {}
+  for i = 1, #value do
+    local byte = value:byte(i)
+    result[i] = byte == 92 and "/" or string.char(byte)
+  end
+  return table.concat(result)
+end
+
+---Splits a slash-delimited path without using path contents as Lua patterns.
+---@param value string
+---@return string[]
+local function slash_segments(value)
+  local result = {}
+  local start = 1
+  for i = 1, #value + 1 do
+    if i > #value or value:sub(i, i) == "/" then
+      table.insert(result, value:sub(start, i - 1))
+      start = i + 1
+    end
+  end
+  return result
+end
+
+---Collapses dot segments without resolving symlinks or accessing the filesystem.
+---@param segments string[]
+---@param start_index integer
+---@return string[]
+local function collapse_segments(segments, start_index)
+  local result = {}
+  for i = start_index, #segments do
+    local segment = segments[i]
+    if segment == "" or segment == "." then
+      -- Ignore repeated separators and current-directory components.
+    elseif segment == ".." then
+      if #result > 0 then table.remove(result) end
+    else
+      table.insert(result, segment)
+    end
+  end
+  return result
+end
+
+---Expands a supported home-rooted path.
+---@param path string
+---@return string
+local function expand_home_path(path)
+  if path == "~" then return wezterm.home_dir end
+  if path:sub(1, 2) == "~/" or path:sub(1, 2) == "~\\" then
+    return wezterm.home_dir .. path:sub(2)
+  end
+  return path
+end
+
+---Lowercases every segment using ASCII-only case folding.
+---@param segments string[]
+local function lowercase_segments(segments)
+  for i, segment in ipairs(segments) do
+    segments[i] = ascii_lower(segment)
+  end
+end
+
+---Canonicalizes a Windows UNC path.
+---@param path string Slash-delimited path beginning with `//`.
+---@return string?
+local function canonicalize_unc_path(path)
+  local segments = slash_segments(path:sub(3))
+  if not segments[1] or segments[1] == "" or not segments[2] or segments[2] == "" then
+    return nil
+  end
+  if segments[1] == "." or segments[1] == ".." or segments[2] == "." or segments[2] == ".." then
+    return nil
+  end
+
+  local tail = collapse_segments(segments, 3)
+  lowercase_segments(tail)
+  local root = "//" .. ascii_lower(segments[1]) .. "/" .. ascii_lower(segments[2])
+  if #tail == 0 then return root end
+  return root .. "/" .. table.concat(tail, "/")
+end
+
+---Canonicalizes a Windows drive-rooted path.
+---@param path string Slash-delimited path.
+---@return string?
+local function canonicalize_drive_path(path)
+  local drive = path:sub(1, 1)
+  if
+    not drive:match("^[a-zA-Z]$")
+    or path:sub(2, 2) ~= ":"
+    or path:sub(3, 3) ~= "/"
+  then
+    return nil
+  end
+
+  local tail = collapse_segments(slash_segments(path:sub(4)), 1)
+  lowercase_segments(tail)
+  local root = ascii_lower(drive) .. ":/"
+  if #tail == 0 then return root end
+  return root .. table.concat(tail, "/")
+end
+
+---Canonicalizes an absolute Windows path.
+---@param path string
+---@return string?
+local function canonicalize_windows_path(path)
+  path = replace_backslashes(path)
+  if path:sub(1, 2) == "//" then return canonicalize_unc_path(path) end
+  return canonicalize_drive_path(path)
+end
+
+---Canonicalizes an absolute POSIX path.
+---@param path string
+---@return string?
+local function canonicalize_posix_path(path)
+  if path:sub(1, 1) ~= "/" then return nil end
+  local tail = collapse_segments(slash_segments(path:sub(2)), 1)
+  if #tail == 0 then return "/" end
+  return "/" .. table.concat(tail, "/")
+end
+
 ---Shows a toast when plugin notifications are enabled.
 ---@param window Window
 ---@param title string
@@ -37,6 +176,18 @@ end
 -- ============================================================================
 -- Path Normalization
 -- ============================================================================
+
+---Returns a canonical absolute path key suitable for path comparisons.
+---This is lexical normalization only: it does not expand environment variables,
+---resolve symlinks, access the filesystem, or accept bare relative paths.
+---@param path unknown
+---@return string?
+function M.canonicalize_workspace_path(path)
+  if type(path) ~= "string" or path == "" then return nil end
+  path = expand_home_path(path)
+  if M.is_windows then return canonicalize_windows_path(path) end
+  return canonicalize_posix_path(path)
+end
 
 ---Normalizes a workspace name for display and expands it for filesystem use.
 ---@param name string
