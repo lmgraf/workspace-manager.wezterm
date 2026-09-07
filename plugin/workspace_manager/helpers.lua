@@ -134,6 +134,13 @@ end
 local function canonicalize_windows_path(path)
   path = replace_backslashes(path)
   if path:sub(1, 2) == "//" then return canonicalize_unc_path(path) end
+  if
+    path:sub(1, 1) == "/"
+    and path:sub(3, 3) == ":"
+    and path:sub(4, 4) == "/"
+  then
+    path = path:sub(2)
+  end
   return canonicalize_drive_path(path)
 end
 

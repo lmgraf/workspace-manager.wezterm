@@ -51,6 +51,10 @@ describe("workspace path canonicalization", function()
       )
     )
     assert.are.equal(
+      "c:/code/project",
+      helpers.canonicalize_workspace_path("/C:/Code/Project")
+    )
+    assert.are.equal(
       "c:/work/$project/%data%/.config",
       helpers.canonicalize_workspace_path("C:\\WORK\\$Project\\%data%\\.config")
     )
