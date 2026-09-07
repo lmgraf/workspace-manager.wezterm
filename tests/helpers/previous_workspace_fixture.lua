@@ -73,6 +73,9 @@ function M.new()
       is_excluded_workspace = function() return false end,
       save_workspace_state = function() end,
       restore_workspace_state = function() end,
+      set_workspace_path = function() end,
+      remove_workspace_path = function() end,
+      rename_workspace_path = function() end,
       get_most_recent_saved_workspace = function() return "B" end,
       load_workspace_state = function() return { window_states = {} } end,
       wait_for_stable_window = function(_, _, _, _, callback)

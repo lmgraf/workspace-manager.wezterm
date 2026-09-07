@@ -400,6 +400,7 @@ local function unload_workspace(workspace_name, window, pane, opts)
 
   if opts.before_close then opts.before_close() end
   if not close_workspace_panes(workspace_name, window) then return false end
+  state.remove_workspace_path(workspace_name)
 
   wezterm.emit(
     "workspace_manager.workspace_switcher.unloaded",
@@ -453,6 +454,7 @@ local function do_rename_workspace(old_name, new_name, window, pane)
         mux_win:set_workspace(new_normalized)
       end
     end
+    state.remove_workspace_path(old_name)
   else
     -- Only rename in mux if the workspace actually exists there (saved-only workspaces don't)
     local old_exists_in_mux = false
@@ -463,6 +465,7 @@ local function do_rename_workspace(old_name, new_name, window, pane)
       end
     end
     if old_exists_in_mux then mux.rename_workspace(old_name, new_normalized) end
+    state.rename_workspace_path(old_name, new_normalized)
   end
 
   -- Update history
@@ -722,22 +725,40 @@ local function switch_from_switcher(window, pane, opts)
   history.update_access_time(opts.name)
 end
 
----Finishes workspace creation and emits the creation event.
+---Tracks a workspace root, restores saved state, and emits its creation event.
 ---@param pane Pane
 ---@param workspace_name string
----@param ... string?
-local function finish_workspace_creation(pane, workspace_name, ...)
+---@param root_path string
+---@param event_path? string
+---@param include_event_path? boolean
+local function finish_workspace_creation(
+  pane,
+  workspace_name,
+  root_path,
+  event_path,
+  include_event_path
+)
+  state.set_workspace_path(workspace_name, root_path)
   local new_mux_window = data.get_current_mux_window(workspace_name)
   if settings.session_enabled then
     state.restore_workspace_state(workspace_name, new_mux_window)
   end
-  wezterm.emit(
-    "workspace_manager.workspace_switcher.created",
-    new_mux_window,
-    pane,
-    workspace_name,
-    ...
-  )
+  if include_event_path then
+    wezterm.emit(
+      "workspace_manager.workspace_switcher.created",
+      new_mux_window,
+      pane,
+      workspace_name,
+      event_path
+    )
+  else
+    wezterm.emit(
+      "workspace_manager.workspace_switcher.created",
+      new_mux_window,
+      pane,
+      workspace_name
+    )
+  end
 end
 
 ---Restores focus to the window focused when a workspace was saved.
@@ -825,7 +846,14 @@ local function select_custom_entry(context, window, pane, id)
   if context.is_zoxide then
     wezterm.run_child_process({ settings.zoxide_path, "add", "--", id })
   end
-  finish_workspace_creation(pane, workspace_name, expanded_path)
+  local root_path = expanded_path or wezterm.home_dir
+  finish_workspace_creation(
+    pane,
+    workspace_name,
+    root_path,
+    expanded_path,
+    true
+  )
 end
 
 ---Deletes the selected saved or live workspace.
@@ -846,6 +874,7 @@ local function delete_selected_workspace(context, window, pane, id)
     -- Saved-only workspace: remove its snapshot and history.
     wezterm.log_info("workspace_manager: deleting saved-only workspace: " .. id)
     remove_workspace_history(id)
+    state.remove_workspace_path(id)
     if settings.session_enabled then state.delete_workspace_state(id) end
     wezterm.emit(
       "workspace_manager.workspace_switcher.deleted",
@@ -856,6 +885,7 @@ local function delete_selected_workspace(context, window, pane, id)
   elseif context.existing_workspace_ids[id] then
     if close_workspace_panes(id, window) then
       remove_workspace_history(id)
+      state.remove_workspace_path(id)
       if settings.session_enabled then
         state.delete_workspace_state(id)
         wezterm.log_info("workspace_manager: deleted saved state for: " .. id)
@@ -956,7 +986,7 @@ local function prompt_workspace_name(window, pane)
           name = line,
           spawn = { cwd = wezterm.home_dir },
         })
-        finish_workspace_creation(inner_p, line)
+        finish_workspace_creation(inner_p, line, wezterm.home_dir)
       end),
     }),
     pane
@@ -1039,7 +1069,13 @@ local function create_workspace_at_path(context, window, pane, path)
     if context.is_zoxide then
       wezterm.run_child_process({ settings.zoxide_path, "add", "--", path })
     end
-    finish_workspace_creation(pane, workspace_name, expanded_path)
+    finish_workspace_creation(
+      pane,
+      workspace_name,
+      expanded_path,
+      expanded_path,
+      true
+    )
   end
 
   if helpers.directory_exists(expanded_path) then

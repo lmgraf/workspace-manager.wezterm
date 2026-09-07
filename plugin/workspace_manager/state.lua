@@ -54,6 +54,22 @@ function M.set_workspace_path(workspace_name, path)
   return canonical_path
 end
 
+---Removes the tracked creation root for a live workspace.
+---@param workspace_name string
+function M.remove_workspace_path(workspace_name)
+  local paths = wezterm.GLOBAL.workspace_paths
+  if type(paths) == "table" then paths[workspace_name] = nil end
+end
+
+---Moves a tracked live workspace root to a new workspace name.
+---@param old_name string
+---@param new_name string
+function M.rename_workspace_path(old_name, new_name)
+  local path = M.get_workspace_path(old_name)
+  M.remove_workspace_path(old_name)
+  if path then M.set_workspace_path(new_name, path) end
+end
+
 ---Returns a saved workspace path, loading its state once on a cache miss.
 ---@param workspace_name string
 ---@return string?
@@ -289,6 +305,7 @@ function M.restore_workspace_state(workspace_name, mux_window, restore_opts)
   local workspace_state_mod, tab_state_mod, _ = get_session_modules()
   local state = M.load_workspace_state(workspace_name)
   if state then
+    if state.path then M.set_workspace_path(workspace_name, state.path) end
     local on_pane_restore = settings.session_on_pane_restore
       or tab_state_mod.default_on_pane_restore
     local opts = {
