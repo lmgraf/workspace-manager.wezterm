@@ -20,7 +20,7 @@ function M.new()
   fake.mux = { get_active_workspace = function() return ctx.current end }
   package.loaded.wezterm = fake
 
-  local settings = { session_enabled = false }
+  local settings = { session_enabled = false, show_current_workspace_in_switcher = true }
   local deps = {
     theme = {
       fg = function() return {} end,
@@ -44,28 +44,21 @@ function M.new()
     },
     data = {
       get_workspace_cycle_order = function()
-        return { { id = "A" }, { id = "B" }, { id = "C" } }
+        return { { name = "A" }, { name = "B" }, { name = "C" } }
       end,
       get_workspace_choices = function()
         return {
-          { id = "A", normalized = "A", label = "A" },
-          { id = "B", normalized = "B", label = "B" },
-          { id = "C", normalized = "C", label = "C" },
-          {
-            id = "Saved",
-            normalized = "Saved",
-            label = "Saved",
-            is_saved = true,
-          },
+          { name = "A", is_workspace = true },
+          { name = "B", is_workspace = true },
+          { name = "C", is_workspace = true },
+          { name = "Saved", is_workspace = true, is_saved = true },
         }
       end,
       get_custom_choices = function()
         return {
-          { id = "Custom", name = "Custom", label = "Custom" },
-          { id = "~/project", label = "Project" },
-        },
-          false,
-          {}
+          { name = "Custom", is_workspace = false },
+          { name = "~/project", path = "~/project", is_workspace = false },
+        }, false
       end,
       get_current_mux_window = function(name) return { name = name } end,
     },
@@ -110,6 +103,7 @@ function M.new()
       end
     elseif action.kind == "InputSelector" then
       ctx.selector = action.opts.action
+      ctx.selector_choices = action.opts.choices
     elseif action.kind == "PromptInputLine" then
       ctx.prompt = action.opts.action
     end
@@ -138,7 +132,15 @@ function M.new()
   function ctx:select_workspace(name)
     actions.workspace_switcher()(window, self.pane)
     assert(self.selector, "switcher did not open")
-    self.selector(window, self.pane, name, name)
+    local row_id
+    for i, row in ipairs(self.selector_choices) do
+      if row.label:find(name, 1, true) then
+        row_id = row.id
+        break
+      end
+    end
+    assert(row_id, "missing selector row: " .. name)
+    self.selector(window, self.pane, row_id, row_id)
   end
 
   ctx:reset()

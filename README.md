@@ -67,7 +67,7 @@ State is saved to disk automatically when you switch away from a workspace, on a
 
 ### Path normalization
 
-All workspace names are normalized to use `~` for the home directory. This prevents duplicates when the same path is referenced as `~/Code/foo` and `/Users/you/Code/foo`, since they resolve to the same workspace name.
+Path-derived workspace names are normalized to use `~` for the home directory. This prevents duplicates when the same path is referenced as `~/Code/foo` and `/Users/you/Code/foo`, since they resolve to the same workspace name.
 
 ## Installation
 
@@ -620,9 +620,8 @@ Each entry returned by `get_choices` can be a **path string** or a **table**:
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `name` | Yes (table only) | The WezTerm workspace name, used when creating/switching to the workspace, and shown in the switcher unless `label` is set |
+| `name` | Yes (table only) | The exact WezTerm workspace name, shown in the switcher |
 | `path` | No | Working directory for the new workspace pane. Defaults to `~` when omitted. Supports `~` prefix. |
-| `label` | No | Display name shown in the switcher instead of `name`. Useful for shorter or friendlier names. |
 
 A plain **path string** (e.g. `"~/Code/my-project"`) is treated as both the path and the source for the workspace name (derived from the path).
 
@@ -631,7 +630,6 @@ A plain **path string** (e.g. `"~/Code/my-project"`) is treated as both the path
 - **Deduplication**: entries whose name matches an already-active or saved workspace are automatically excluded, so the same workspace doesn't appear twice.
 - **Normalization**: absolute home paths are shown with a `~` prefix (e.g. `/Users/ryan/Code/foo` displays as `~/Code/foo`). The `~` prefix is also accepted in `path` values and expanded automatically.
 - **Workspace creation**: selecting an entry creates a new WezTerm workspace. If `path` is set, the initial pane opens in that directory; otherwise it opens in `~`.
-- **Label persistence**: if an entry has a `label`, it is shown in the switcher both before and after the workspace becomes live. The label is preserved as a display override for the workspace name.
 
 ### Examples
 
@@ -661,13 +659,6 @@ workspace_manager.get_choices = function()
   }
 end
 
--- Custom display labels (name is the workspace name, label is what's shown in the switcher)
-workspace_manager.get_choices = function()
-  return {
-    { name = "my-corp-monorepo", label = "Monorepo" },
-    { name = "api-server",       label = "API", path = "~/Code/api-server" },
-  }
-end
 ```
 
 To disable extra entries entirely (show only live and saved workspaces):
@@ -686,7 +677,7 @@ Use `filter_choices` to control which entries appear in the switcher. It accepts
 
 ### Table allowlist
 
-The simplest form is a list of exact path strings. The allowlist applies only to custom and zoxide suggestions; live and saved workspaces remain visible. A suggestion is kept when its `normalized` path exactly matches one of the listed paths.
+The simplest form is a list of exact path strings. The allowlist applies only to custom and zoxide suggestions; live and saved workspaces remain visible. A suggestion is kept when its path matches a listed path after home expansion.
 
 ```lua
 workspace_manager.filter_choices = {
@@ -703,21 +694,17 @@ For more control, provide a function that receives a choice object and returns `
 
 | Field | Workspace entries | Custom entries | Zoxide entries | Description |
 |-------|:-----------------:|:--------------:|:--------------:|-------------|
-| `id` | yes | yes | yes | Workspace name or path identifier |
-| `label` | yes | yes | yes | Display name (before switcher formatting) |
-| `normalized` | yes | yes | yes | Path-normalized name (`~`-prefixed) |
 | `is_workspace` | `true` | `false` | `false` | Whether this is a live or saved workspace |
 | `is_saved` | yes | n/a | n/a | Disk-only (not a running workspace) |
 | `access_time` | yes | n/a | n/a | Last access timestamp (0 if never accessed) |
-| `name` | n/a | yes | n/a | Explicit workspace name from the provider |
-| `path` | n/a | yes | n/a | Working directory path |
-| `has_path` | n/a | yes | n/a | Whether `path` was explicitly set |
+| `name` | yes | yes | yes | Workspace name |
+| `path` | optional | optional | yes | Working directory path |
 
 ```lua
 -- Keep every workspace, and only suggestions below ~/Code
 workspace_manager.filter_choices = function(choice)
   if choice.is_workspace then return true end
-  return choice.normalized:find("^~/Code/") ~= nil
+  return (choice.path or ""):find("^~/Code/") ~= nil
 end
 
 -- Auto-clean: hide saved workspaces not accessed in the last 30 days
@@ -730,14 +717,14 @@ end
 
 -- Exclude entries matching a name pattern (e.g. scratch or temp workspaces)
 workspace_manager.filter_choices = function(choice)
-  return not choice.normalized:find("scratch") and not choice.normalized:find("tmp")
+  return not choice.name:find("scratch") and not choice.name:find("tmp")
 end
 
 -- Combine: always show live workspaces, prune saved ones older than 14 days, limit zoxide to ~/Code
 workspace_manager.filter_choices = function(choice)
   if choice.is_workspace and not choice.is_saved then return true end
   if choice.is_saved then return choice.access_time > os.time() - 14 * 86400 end
-  return choice.normalized:find("^~/Code/") ~= nil
+  return (choice.path or ""):find("^~/Code/") ~= nil
 end
 ```
 

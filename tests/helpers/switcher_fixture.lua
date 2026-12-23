@@ -94,9 +94,7 @@ function M.new()
     local result = {}
     for _, name in ipairs({ "Saved", "B", "A" }) do
       table.insert(result, {
-        id = name,
-        normalized = name,
-        label = name,
+        name = name,
         is_workspace = true,
         is_saved = name == "Saved",
       })
@@ -156,7 +154,7 @@ function M.new()
       get_workspace_cycle_order = function()
         local result = {}
         for _, name in ipairs(ctx.live_workspaces) do
-          table.insert(result, { id = name })
+          table.insert(result, { name = name })
         end
         return result
       end,
@@ -167,25 +165,12 @@ function M.new()
       end,
       get_custom_choices = function(known)
         assert(known.A and known.B and known.Saved)
+        if ctx.suggestions then return ctx.suggestions, ctx.zoxide end
         return {
-          {
-            id = "Custom",
-            name = "Named",
-            normalized = "Named",
-            label = "Named",
-          },
-          {
-            id = "WithPath",
-            name = "Project",
-            path = "~/project",
-            has_path = true,
-            normalized = "Project",
-            label = "Project",
-          },
-          { id = "~/raw", normalized = "~/raw", label = "Raw path" },
-        },
-          ctx.zoxide,
-          { A = "Current label", B = "Other label" }
+          { name = "Named", is_workspace = false },
+          { name = "Project", path = "~/project", is_workspace = false },
+          { name = "~/raw", path = "~/raw", is_workspace = false },
+        }, ctx.zoxide
       end,
       get_current_mux_window = function(name) return "mux:" .. name end,
       get_workspace_counts = function()
@@ -203,6 +188,7 @@ function M.new()
     modules.reset()
     self.current, self.selector, self.prompt = "A", nil, nil
     self.timers, self.calls, self.formatted = {}, {}, {}
+    self.suggestions = nil
     self.directory_exists, self.mkdir_ok, self.zoxide = true, true, false
     self.excluded, self.saved_focus = nil, false
     self.save_ok, self.list_ok, self.kill_fail_id = true, true, nil
@@ -229,12 +215,26 @@ function M.new()
   function ctx:open() self.actions.workspace_switcher()(window, pane) end
 
   function ctx:choose(id, pending)
+    local show_current = self.settings.show_current_workspace_in_switcher
+    if id == self.current then self.settings.show_current_workspace_in_switcher = true end
     self:open()
+    self.settings.show_current_workspace_in_switcher = show_current
     assert(self.selector, "switcher did not open")
     if pending then
       self.actions.switcher_keymap("x", "CTRL", pending).action(window, pane)
     end
-    self.selector.action(window, pane, id, id)
+    local name = ({ Custom = "Named", WithPath = "Project" })[id] or id
+    local row_id
+    if name then
+      for _, row in ipairs(self.selector.choices) do
+        if row.label:find(name, 1, true) then
+          row_id = row.id
+          break
+        end
+      end
+      assert(row_id, "missing selector row: " .. name)
+    end
+    self.selector.action(window, pane, row_id, row_id)
   end
 
   function ctx:flush_reopen()
