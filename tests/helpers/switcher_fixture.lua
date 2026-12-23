@@ -163,8 +163,9 @@ function M.new()
         ctx:record("alphabetical")
         return workspace_choices()
       end,
-      get_custom_choices = function(known)
+      get_custom_choices = function(known, workspace_choices)
         assert(known.A and known.B and known.Saved)
+        assert(workspace_choices[1].name == "Saved")
         if ctx.suggestions then return ctx.suggestions, ctx.zoxide end
         return {
           { name = "Named", is_workspace = false },

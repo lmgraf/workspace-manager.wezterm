@@ -130,9 +130,10 @@ end
 
 ---Returns configured or zoxide suggestions.
 ---@param workspace_names table<string, boolean>
+---@param workspace_choices WorkspaceManagerWorkspaceChoice[]
 ---@return WorkspaceManagerSuggestionChoice[] choices
 ---@return boolean is_zoxide
-function M.get_custom_choices(workspace_names)
+function M.get_custom_choices(workspace_names, workspace_choices)
   if settings.get_choices == false then return {}, false end
 
   if type(settings.get_choices) ~= "function" then
@@ -141,7 +142,9 @@ function M.get_custom_choices(workspace_names)
   end
 
   local choices = {}
-  local raw_choices = settings.get_choices() or {}
+  local raw_choices = settings.get_choices({
+    workspace_choices = workspace_choices,
+  }) or {}
   for _, entry in ipairs(raw_choices) do
     local choice = parse_custom_choice(entry)
     if choice and choice.name and not workspace_names[choice.name] then

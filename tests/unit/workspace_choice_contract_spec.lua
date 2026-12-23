@@ -41,12 +41,19 @@ describe("workspace choice names", function()
     })
   end)
 
-  it("retains custom provider names and paths", function()
+  it("passes workspace choices to custom providers", function()
     local data, settings = setup()
-    settings.get_choices = function()
+    local workspaces = data.get_workspace_choices()
+    settings.get_choices = function(ctx)
+      assert.are.equal(workspaces, ctx.workspace_choices)
+      local saved
+      for _, workspace in ipairs(ctx.workspace_choices) do
+        if workspace.name == "saved" then saved = workspace end
+      end
+      assert.are.equal("/saved", saved.path)
       return { { name = "  named  ", path = "~/dir" }, "~/project" }
     end
-    local choices, zoxide = data.get_custom_choices({})
+    local choices, zoxide = data.get_custom_choices({}, workspaces)
     assert.is_false(zoxide)
     assert.are.same({ name = "  named  ", path = "~/dir", is_workspace = false }, choices[1])
     assert.are.equal("~/project", choices[2].name)
