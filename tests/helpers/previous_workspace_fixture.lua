@@ -37,8 +37,9 @@ function M.new()
       build_switcher_label = function(_, label) return label end,
     },
     helpers = {
-      normalize_workspace_name = function(name) return name, name end,
-      get_workspace_name_and_path = function(name) return name, name end,
+      expand_home_path = function(name) return name end,
+      shorten_home_path = function(name) return name end,
+      derive_workspace_name = function(name) return name end,
       directory_exists = function() return true end,
       notify = function() end,
     },
@@ -70,6 +71,7 @@ function M.new()
       remove_workspace_path = function() end,
       rename_workspace_path = function() end,
       get_most_recent_saved_workspace = function() return "B" end,
+      get_saved_workspace_path = function() return ctx.saved_path end,
       load_workspace_state = function() return { window_states = {} } end,
       wait_for_stable_window = function(_, _, _, _, callback)
         ctx.pending_restore = callback
@@ -126,6 +128,7 @@ function M.new()
     self.selector, self.prompt = nil, nil
     self.fail_switch, self.focus_during_switch = false, false
     self.pending_restore = nil
+    self.saved_path = nil
     self.events["window-focus-changed"](window, self.pane)
   end
 

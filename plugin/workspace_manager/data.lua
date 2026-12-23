@@ -100,7 +100,7 @@ end
 function M.get_zoxide_choices(workspace_names)
   local choices = {}
   for _, path in ipairs(M.get_zoxide_paths()) do
-    local name = helpers.get_workspace_name_and_path(path)
+    local name = helpers.derive_workspace_name(path)
     if not workspace_names[name] then
       table.insert(choices, { name = name, path = path, is_workspace = false })
     end
@@ -113,7 +113,7 @@ end
 local function parse_custom_choice(entry)
   if type(entry) == "string" then
     return {
-      name = helpers.get_workspace_name_and_path(entry),
+      name = helpers.derive_workspace_name(entry),
       path = entry,
       is_workspace = false,
     }

@@ -17,7 +17,7 @@ describe("workspace choice paths", function()
     package.loaded.wezterm = fake
     package.loaded["workspace_manager.settings"] = { session_enabled = true }
     package.loaded["workspace_manager.helpers"] = {
-      normalize_workspace_name = function(name) return name end,
+      shorten_home_path = function(name) return name end,
     }
     package.loaded["workspace_manager.state"] = {
       get_workspace_path = function(name)
