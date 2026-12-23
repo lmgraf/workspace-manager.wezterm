@@ -513,7 +513,8 @@ local function build_switcher_context(window)
   for _, choice in ipairs(workspace_choices) do
     workspace_names[choice.name] = true
   end
-  local custom_choices, is_zoxide = data.get_custom_choices(workspace_names)
+  local custom_choices, is_zoxide =
+    data.get_custom_choices(workspace_names, workspace_choices)
 
   local workspace_counts
   if settings.workspace_count_format then

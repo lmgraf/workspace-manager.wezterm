@@ -10,7 +10,10 @@
 
 ---@alias WorkspaceManagerChoiceInput string|WorkspaceManagerCustomChoiceInput
 
----@alias WorkspaceManagerChoiceProvider fun(): WorkspaceManagerChoiceInput[]
+---@class WorkspaceManagerChoiceContext
+---@field workspace_choices WorkspaceManagerWorkspaceChoice[]
+
+---@alias WorkspaceManagerChoiceProvider fun(ctx: WorkspaceManagerChoiceContext): WorkspaceManagerChoiceInput[]
 
 ---@class WorkspaceManagerWorkspaceChoice
 ---@field name string Raw workspace name.

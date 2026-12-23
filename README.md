@@ -616,7 +616,9 @@ By default, the switcher shows directories from [zoxide](https://github.com/ajee
 
 ### Field reference
 
-Each entry returned by `get_choices` can be a **path string** or a **table**:
+`get_choices` receives a context with `workspace_choices`, the live and saved
+workspace choices. Existing providers that take no arguments still work.
+Each returned entry can be a **path string** or a **table**:
 
 | Field | Required | Description |
 |-------|----------|-------------|
