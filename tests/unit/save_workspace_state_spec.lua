@@ -54,7 +54,7 @@ describe("workspace state saving", function()
     }
     package.loaded["workspace_manager.helpers"] = {
       path_sep = "/",
-      normalize_workspace_name = function(name) return name end,
+      shorten_home_path = function(name) return name end,
       canonicalize_workspace_path = function(path) return path end,
       create_directory = create_directory,
     }

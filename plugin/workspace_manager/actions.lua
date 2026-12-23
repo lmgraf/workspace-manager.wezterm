@@ -552,12 +552,12 @@ local function get_switcher_filter()
   if type(settings.filter_choices) == "table" then
     local set = {}
     for _, path in ipairs(settings.filter_choices) do
-      set[helpers.normalize_workspace_name(path)] = true
+      set[helpers.shorten_home_path(path)] = true
     end
     return function(choice)
       if choice.is_workspace then return true end
       return choice.path ~= nil
-          and set[helpers.normalize_workspace_name(choice.path)]
+          and set[helpers.shorten_home_path(choice.path)]
         or false
     end
   end
@@ -830,7 +830,7 @@ local function select_custom_entry(context, window, pane, entry)
   local expanded_path
   if entry.path then
     local _
-    _, expanded_path = helpers.normalize_workspace_name(entry.path)
+    expanded_path = helpers.expand_home_path(entry.path)
   end
 
   switch_from_switcher(window, pane, {
@@ -1008,7 +1008,7 @@ local function confirm_directory_creation(
           style = theme.get_color("prompt_heading"),
         },
         {
-          text = helpers.normalize_workspace_name(display_path),
+          text = helpers.shorten_home_path(display_path),
           style = theme.get_color("prompt_accent"),
         },
         {
@@ -1052,8 +1052,8 @@ end
 ---@param pane Pane
 ---@param path string
 local function create_workspace_at_path(context, window, pane, path)
-  local workspace_name, expanded_path =
-    helpers.get_workspace_name_and_path(path)
+  local workspace_name = helpers.derive_workspace_name(path)
+  local expanded_path = helpers.expand_home_path(path)
   local function create_workspace()
     switch_from_switcher(window, pane, {
       name = workspace_name,
@@ -1440,7 +1440,7 @@ function M.save_workspace()
       helpers.notify(
         window,
         "Workspace",
-        "Saved: " .. helpers.normalize_workspace_name(workspace)
+        "Saved: " .. workspace
       )
     else
       helpers.notify(window, "Workspace", "Failed to save workspace", 4000)

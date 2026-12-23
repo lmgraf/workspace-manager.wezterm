@@ -18,7 +18,7 @@ describe("workspace choice names", function()
     package.loaded.wezterm = wezterm
     package.loaded["workspace_manager.settings"] = settings
     package.loaded["workspace_manager.helpers"] = {
-      get_workspace_name_and_path = function(path) return path, path end,
+      derive_workspace_name = function(path) return path end,
     }
     package.loaded["workspace_manager.state"] = {
       get_workspace_path = function() end,

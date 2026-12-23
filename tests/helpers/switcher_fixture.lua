@@ -104,8 +104,9 @@ function M.new()
 
   local deps = {
     helpers = {
-      normalize_workspace_name = normalize,
-      get_workspace_name_and_path = normalize,
+      expand_home_path = function(name) return select(2, normalize(name)) end,
+      shorten_home_path = function(name) return select(1, normalize(name)) end,
+      derive_workspace_name = function(name) return select(1, normalize(name)) end,
       directory_exists = function() return ctx.directory_exists end,
       create_directory = function(path)
         ctx:record("mkdir", path)
