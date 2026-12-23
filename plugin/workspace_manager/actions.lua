@@ -28,16 +28,19 @@ local M = {}
 ---@field workspace_choices WorkspaceManagerWorkspaceChoice[]
 ---@field custom_choices WorkspaceManagerSuggestionChoice[]
 ---@field is_zoxide boolean
----@field label_overrides table<string, string>
 ---@field workspace_counts? table<string, WorkspaceManagerCounts>
 ---@field current_workspace string
 ---@field current_display string
 ---@field existing_workspace_ids table<string, boolean>
 ---@field saved_workspace_ids table<string, boolean>
----@field custom_entry_map table<string, WorkspaceManagerSuggestionChoice>
+---@field row_choices table<string, WorkspaceManagerFilterChoice>
 
 ---@class WorkspaceManagerDisplayChoice
 ---@field id string
+---@field label string
+
+---@class WorkspaceManagerFormattedChoice
+---@field choice WorkspaceManagerFilterChoice
 ---@field label string
 
 -- ============================================================================
@@ -414,9 +417,8 @@ end
 ---Removes a workspace from persisted access history.
 ---@param workspace_name string
 local function remove_workspace_history(workspace_name)
-  local normalized = helpers.normalize_workspace_name(workspace_name)
   if wezterm.GLOBAL.workspace_access_times then
-    wezterm.GLOBAL.workspace_access_times[normalized] = nil
+    wezterm.GLOBAL.workspace_access_times[workspace_name] = nil
     history.save(wezterm.GLOBAL.workspace_access_times)
   end
 end
@@ -429,13 +431,10 @@ end
 local function do_rename_workspace(old_name, new_name, window, pane)
   if not new_name or new_name == "" or new_name == old_name then return end
 
-  local new_normalized = helpers.normalize_workspace_name(new_name)
-
   -- Check if target name already exists (merge scenario)
   local name_exists = false
   for _, ws in ipairs(mux.get_workspace_names()) do
-    local ws_normalized = helpers.normalize_workspace_name(ws)
-    if ws_normalized == new_normalized then
+    if ws == new_name then
       name_exists = true
       break
     end
@@ -445,13 +444,13 @@ local function do_rename_workspace(old_name, new_name, window, pane)
     helpers.notify(
       window,
       "Workspace Rename",
-      'Merging "' .. old_name .. '" into existing "' .. new_normalized .. '"',
+      'Merging "' .. old_name .. '" into existing "' .. new_name .. '"',
       3000
     )
     -- For merge: move windows to existing workspace
     for _, mux_win in ipairs(mux.all_windows()) do
       if mux_win:get_workspace() == old_name then
-        mux_win:set_workspace(new_normalized)
+        mux_win:set_workspace(new_name)
       end
     end
     state.remove_workspace_path(old_name)
@@ -464,36 +463,34 @@ local function do_rename_workspace(old_name, new_name, window, pane)
         break
       end
     end
-    if old_exists_in_mux then mux.rename_workspace(old_name, new_normalized) end
-    state.rename_workspace_path(old_name, new_normalized)
+    if old_exists_in_mux then mux.rename_workspace(old_name, new_name) end
+    state.rename_workspace_path(old_name, new_name)
   end
 
   -- Update history
-  local old_normalized = helpers.normalize_workspace_name(old_name)
   if wezterm.GLOBAL.workspace_access_times then
-    local old_time = wezterm.GLOBAL.workspace_access_times[old_normalized]
-    wezterm.GLOBAL.workspace_access_times[old_normalized] = nil
-    wezterm.GLOBAL.workspace_access_times[new_normalized] = old_time
-      or os.time()
+    local old_time = wezterm.GLOBAL.workspace_access_times[old_name]
+    wezterm.GLOBAL.workspace_access_times[old_name] = nil
+    wezterm.GLOBAL.workspace_access_times[new_name] = old_time or os.time()
     history.save(wezterm.GLOBAL.workspace_access_times)
   end
 
   -- Rename state file if it exists
   if settings.session_enabled then
-    state.rename_workspace_state(old_name, new_normalized)
+    state.rename_workspace_state(old_name, new_name)
   end
 
   helpers.notify(
     window,
     "Workspace Rename",
-    'Renamed "' .. old_name .. '" to "' .. new_normalized .. '"'
+    'Renamed "' .. old_name .. '" to "' .. new_name .. '"'
   )
   wezterm.emit(
     "workspace_manager.workspace_switcher.renamed",
     window,
     pane,
     old_name,
-    new_normalized
+    new_name
   )
 end
 
@@ -512,12 +509,11 @@ local function build_switcher_context(window)
     workspace_choices = data.get_workspace_choices()
   end
 
-  local workspace_normalized_set = {}
+  local workspace_names = {}
   for _, choice in ipairs(workspace_choices) do
-    workspace_normalized_set[choice.normalized] = true
+    workspace_names[choice.name] = true
   end
-  local custom_choices, is_zoxide, label_overrides =
-    data.get_custom_choices(workspace_normalized_set)
+  local custom_choices, is_zoxide = data.get_custom_choices(workspace_names)
 
   local workspace_counts
   if settings.workspace_count_format then
@@ -525,28 +521,23 @@ local function build_switcher_context(window)
   end
 
   local current_workspace = window:active_workspace()
-  local current_normalized = helpers.normalize_workspace_name(current_workspace)
   local context = {
     workspace_choices = workspace_choices,
     custom_choices = custom_choices,
     is_zoxide = is_zoxide,
-    label_overrides = label_overrides,
     workspace_counts = workspace_counts,
     current_workspace = current_workspace,
-    current_display = label_overrides[current_workspace] or current_normalized,
+    current_display = current_workspace,
     existing_workspace_ids = {},
     saved_workspace_ids = {},
-    custom_entry_map = {},
+    row_choices = {},
   }
   for _, choice in ipairs(workspace_choices) do
     if choice.is_saved then
-      context.saved_workspace_ids[choice.id] = true
+      context.saved_workspace_ids[choice.name] = true
     else
-      context.existing_workspace_ids[choice.id] = true
+      context.existing_workspace_ids[choice.name] = true
     end
-  end
-  for _, choice in ipairs(custom_choices) do
-    context.custom_entry_map[choice.id] = choice
   end
   return context
 end
@@ -564,7 +555,9 @@ local function get_switcher_filter()
     end
     return function(choice)
       if choice.is_workspace then return true end
-      return set[choice.normalized] or false
+      return choice.path ~= nil
+          and set[helpers.normalize_workspace_name(choice.path)]
+        or false
     end
   end
 end
@@ -573,17 +566,16 @@ end
 ---@param context WorkspaceManagerSwitcherContext
 ---@param choice WorkspaceManagerWorkspaceChoice
 ---@param is_current boolean
----@return WorkspaceManagerDisplayChoice
+---@return WorkspaceManagerFormattedChoice
 local function format_workspace_choice(context, choice, is_current)
   local count_suffix = ""
-  if context.workspace_counts and context.workspace_counts[choice.id] then
+  if context.workspace_counts and context.workspace_counts[choice.name] then
     count_suffix = data.format_counts(
-      context.workspace_counts[choice.id],
+      context.workspace_counts[choice.name],
       settings.workspace_count_format
     )
   end
 
-  local display_label = context.label_overrides[choice.id] or choice.label
   local category = is_current and "current" or "workspace"
   if choice.is_saved and not is_current then category = "saved" end
   local ws_icon = settings.workspace_icon or "●"
@@ -591,10 +583,10 @@ local function format_workspace_choice(context, choice, is_current)
     or ws_icon
   if category == "saved" then icon = settings.workspace_icon_saved or "○" end
   return {
-    id = choice.id,
+    choice = choice,
     label = theme.build_switcher_label(
       icon,
-      display_label,
+      choice.name,
       count_suffix,
       category
     ),
@@ -611,7 +603,7 @@ local function build_switcher_choices(context)
   local live_choices = {}
   local saved_choices = {}
   for _, choice in ipairs(context.workspace_choices) do
-    local is_current = choice.id == context.current_workspace
+    local is_current = choice.name == context.current_workspace
     local is_visible = not is_current
       or settings.show_current_workspace_in_switcher
     if is_visible and (not filter or filter(choice)) then
@@ -633,15 +625,21 @@ local function build_switcher_choices(context)
   for _, choice in ipairs(context.custom_choices) do
     if not filter or filter(choice) then
       table.insert(choices, {
-        id = choice.id,
+        choice = choice,
         label = theme.build_switcher_label(
           settings.entry_icon or "·",
-          choice.label,
+          choice.name,
           "",
           "entry"
         ),
       })
     end
+  end
+  for index, row in ipairs(choices) do
+    local id = tostring(index)
+    context.row_choices[id] = row.choice
+    row.choice = nil
+    row.id = id
   end
   return choices
 end
@@ -826,31 +824,25 @@ end
 ---@param context WorkspaceManagerSwitcherContext
 ---@param window Window
 ---@param pane Pane
----@param id string
-local function select_custom_entry(context, window, pane, id)
-  local entry = context.custom_entry_map[id]
-  local workspace_name, expanded_path
-  if entry and entry.name then
-    workspace_name = entry.name
-    if entry.has_path then
-      _, expanded_path = helpers.normalize_workspace_name(entry.path)
-    end
-  else
-    workspace_name, expanded_path = helpers.get_workspace_name_and_path(id)
+---@param entry WorkspaceManagerSuggestionChoice
+local function select_custom_entry(context, window, pane, entry)
+  local expanded_path
+  if entry.path then
+    local _
+    _, expanded_path = helpers.normalize_workspace_name(entry.path)
   end
 
   switch_from_switcher(window, pane, {
-    name = workspace_name,
+    name = entry.name,
     spawn = { cwd = expanded_path or wezterm.home_dir },
   })
-  if context.is_zoxide then
-    wezterm.run_child_process({ settings.zoxide_path, "add", "--", id })
+  if context.is_zoxide and entry.path then
+    wezterm.run_child_process({ settings.zoxide_path, "add", "--", entry.path })
   end
-  local root_path = expanded_path or wezterm.home_dir
   finish_workspace_creation(
     pane,
-    workspace_name,
-    root_path,
+    entry.name,
+    expanded_path or wezterm.home_dir,
     expanded_path,
     true
   )
@@ -935,7 +927,7 @@ local function prompt_workspace_rename(window, pane, id, on_complete)
     act.PromptInputLine({
       description = theme.format({
         {
-          text = "Renaming: " .. helpers.normalize_workspace_name(id),
+          text = "Renaming: " .. id,
           style = theme.get_color("prompt_accent"),
         },
         { text = " | Enter new name:", style = theme.get_color("muted") },
@@ -1127,6 +1119,10 @@ local function handle_switcher_selection(context, window, pane, id, label)
     return
   end
 
+  local choice = context.row_choices[id]
+  if not choice then return end
+  id = choice.name
+
   if pending == "delete" then
     delete_selected_workspace(context, window, pane, id)
   elseif pending == "unload" then
@@ -1142,7 +1138,7 @@ local function handle_switcher_selection(context, window, pane, id, label)
   elseif context.saved_workspace_ids[id] then
     select_saved_workspace(window, pane, id)
   else
-    select_custom_entry(context, window, pane, id)
+    select_custom_entry(context, window, pane, choice)
   end
 end
 
@@ -1248,7 +1244,7 @@ function M.next_workspace()
     -- Find current workspace in the sorted list
     local current_index = nil
     for i, choice in ipairs(choices) do
-      if choice.id == current_workspace then
+      if choice.name == current_workspace then
         current_index = i
         break
       end
@@ -1259,7 +1255,7 @@ function M.next_workspace()
 
     -- Calculate next index with wrapping
     local next_index = (current_index % #choices) + 1
-    local next_workspace = choices[next_index].id
+    local next_workspace = choices[next_index].name
 
     local old_workspace = window:active_workspace()
 
@@ -1310,7 +1306,7 @@ function M.previous_workspace()
     -- Find current workspace in the sorted list
     local current_index = nil
     for i, choice in ipairs(choices) do
-      if choice.id == current_workspace then
+      if choice.name == current_workspace then
         current_index = i
         break
       end
@@ -1322,7 +1318,7 @@ function M.previous_workspace()
     -- Calculate previous index with wrapping
     local prev_index = current_index - 1
     if prev_index < 1 then prev_index = #choices end
-    local prev_workspace = choices[prev_index].id
+    local prev_workspace = choices[prev_index].name
 
     local old_workspace = window:active_workspace()
 
@@ -1368,12 +1364,12 @@ function M.unload_current_workspace()
     local target_workspace
 
     for _, choice in ipairs(data.get_workspace_cycle_order()) do
-      if choice.id ~= current_workspace then
-        if choice.id == previous_workspace then
+      if choice.name ~= current_workspace then
+        if choice.name == previous_workspace then
           target_workspace = previous_workspace
           break
         end
-        target_workspace = target_workspace or choice.id
+        target_workspace = target_workspace or choice.name
       end
     end
 
@@ -1414,9 +1410,11 @@ end
 ---Returns an action that prompts to rename the active workspace.
 ---@return KeyAssignment
 function M.rename_current_workspace()
-  return wezterm.action_callback(function(window, pane)
-    prompt_workspace_rename(window, pane, window:active_workspace())
-  end)
+  return wezterm.action_callback(
+    function(window, pane)
+      prompt_workspace_rename(window, pane, window:active_workspace())
+    end
+  )
 end
 
 ---Returns an action that saves the active workspace.

@@ -5,36 +5,28 @@
 ---@alias WorkspaceManagerThemeStyle string|FormatItem[]
 
 ---@class WorkspaceManagerCustomChoiceInput
----@field name string Workspace name and default display label.
+---@field name string Workspace name.
 ---@field path? string Initial working directory; defaults to the home directory.
----@field label? string Display label used instead of `name`.
 
 ---@alias WorkspaceManagerChoiceInput string|WorkspaceManagerCustomChoiceInput
+
 ---@alias WorkspaceManagerChoiceProvider fun(): WorkspaceManagerChoiceInput[]
 
 ---@class WorkspaceManagerWorkspaceChoice
----@field id string Raw workspace name.
----@field label string Unformatted display label.
----@field normalized string Home-relative normalized name.
+---@field name string Raw workspace name.
 ---@field is_workspace true
 ---@field is_saved boolean Whether the workspace exists only on disk.
 ---@field access_time integer Last access timestamp, or zero when unknown.
 ---@field path? string Canonical creation root when tracked by the plugin.
 
 ---@class WorkspaceManagerCycleChoice
----@field id string Raw workspace name.
----@field label string Unformatted display label.
----@field normalized string Home-relative normalized name.
+---@field name string Raw workspace name.
 ---@field is_saved false
 
 ---@class WorkspaceManagerSuggestionChoice
----@field id string Workspace name or source path.
----@field label string Unformatted display label.
----@field normalized string Home-relative normalized name or path.
+---@field name string Workspace name.
 ---@field is_workspace false
----@field name? string Explicit workspace name from a custom provider.
----@field path? string Initial working directory from a custom provider.
----@field has_path? boolean Whether a custom provider supplied `path`.
+---@field path? string Initial working directory.
 
 ---@alias WorkspaceManagerFilterChoice WorkspaceManagerWorkspaceChoice|WorkspaceManagerSuggestionChoice
 ---@alias WorkspaceManagerChoiceFilter fun(choice: WorkspaceManagerFilterChoice): boolean

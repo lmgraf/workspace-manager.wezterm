@@ -71,7 +71,7 @@ describe("previous workspace tracking", function()
         ctx.actions
           .switcher_keymap("n", "CTRL", mode)
           .action(ctx.window, ctx.pane)
-        ctx.selector(ctx.window, ctx.pane, "B", "B")
+        ctx.selector(ctx.window, ctx.pane, ctx.selector_choices[1].id, "selected")
         assert.is_function(ctx.prompt)
         ctx.prompt(ctx.window, ctx.pane, "Created")
         check_pair("Created", "A")

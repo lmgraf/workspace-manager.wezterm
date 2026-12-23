@@ -32,7 +32,7 @@ describe("workspace choice paths", function()
     local choices = require("workspace_manager.data").get_workspace_choices()
     local paths = {}
     for _, choice in ipairs(choices) do
-      paths[choice.id] = choice.path
+      paths[choice.name] = choice.path
     end
 
     assert.are.equal("/home/test/live", paths.live)

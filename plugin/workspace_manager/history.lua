@@ -37,7 +37,7 @@ function M.save(history)
   end
 end
 
----Tracks raw workspace ids because display normalization can change identity.
+---Tracks workspace names.
 ---@param old_workspace? string
 ---@param new_workspace? string
 function M.record_workspace_switch(old_workspace, new_workspace)
@@ -51,10 +51,9 @@ end
 ---Records the current time as a workspace's most recent access.
 ---@param workspace_name string
 function M.update_access_time(workspace_name)
-  local normalized = helpers.normalize_workspace_name(workspace_name)
   wezterm.GLOBAL.workspace_access_times = wezterm.GLOBAL.workspace_access_times
     or {}
-  wezterm.GLOBAL.workspace_access_times[normalized] = os.time()
+  wezterm.GLOBAL.workspace_access_times[workspace_name] = os.time()
   M.save(wezterm.GLOBAL.workspace_access_times)
 end
 
