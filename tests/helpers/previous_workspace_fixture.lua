@@ -45,20 +45,36 @@ function M.new()
     },
     data = {
       get_workspace_cycle_order = function()
-        return { { name = "A" }, { name = "B" }, { name = "C" } }
+        return {
+          {
+            name = "A",
+            kind = "live",
+            access_time = 0,
+          },
+          {
+            name = "B",
+            kind = "live",
+            access_time = 0,
+          },
+          {
+            name = "C",
+            kind = "live",
+            access_time = 0,
+          },
+        }
       end,
       get_workspace_choices = function()
         return {
-          { name = "A", is_workspace = true },
-          { name = "B", is_workspace = true },
-          { name = "C", is_workspace = true },
-          { name = "Saved", is_workspace = true, is_saved = true },
+          { name = "A", kind = "live" },
+          { name = "B", kind = "live" },
+          { name = "C", kind = "live" },
+          { name = "Saved", kind = "saved" },
         }
       end,
-      get_custom_choices = function()
+      get_suggestions = function()
         return {
-          { name = "Custom", is_workspace = false },
-          { name = "~/project", path = "~/project", is_workspace = false },
+          { name = "Custom", kind = "suggestion" },
+          { name = "~/project", path = "~/project", kind = "suggestion" },
         }, false
       end,
       get_current_mux_window = function(name) return { name = name } end,

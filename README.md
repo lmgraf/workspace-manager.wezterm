@@ -694,24 +694,23 @@ For more control, provide a function that receives a choice object and returns `
 
 **Available fields:**
 
-| Field | Workspace entries | Custom entries | Zoxide entries | Description |
-|-------|:-----------------:|:--------------:|:--------------:|-------------|
-| `is_workspace` | `true` | `false` | `false` | Whether this is a live or saved workspace |
-| `is_saved` | yes | n/a | n/a | Disk-only (not a running workspace) |
-| `access_time` | yes | n/a | n/a | Last access timestamp (0 if never accessed) |
+| Field | Live Workspace | Saved Workspace | Suggestion | Description |
+|-------|:--------------:|:---------------:|:----------:|-------------|
+| `kind` | `"live"` | `"saved"` | `"suggestion"` | Choice lifecycle category |
+| `access_time` | yes | yes | n/a | Last access timestamp (0 if never accessed) |
 | `name` | yes | yes | yes | Workspace name |
-| `path` | optional | optional | yes | Working directory path |
+| `path` | optional | optional | optional | Working directory or tracked workspace path |
 
 ```lua
 -- Keep every workspace, and only suggestions below ~/Code
 workspace_manager.filter_choices = function(choice)
-  if choice.is_workspace then return true end
+  if choice.kind ~= "suggestion" then return true end
   return (choice.path or ""):find("^~/Code/") ~= nil
 end
 
 -- Auto-clean: hide saved workspaces not accessed in the last 30 days
 workspace_manager.filter_choices = function(choice)
-  if choice.is_saved and choice.access_time < os.time() - 30 * 86400 then
+  if choice.kind == "saved" and choice.access_time < os.time() - 30 * 86400 then
     return false
   end
   return true
@@ -724,8 +723,10 @@ end
 
 -- Combine: always show live workspaces, prune saved ones older than 14 days, limit zoxide to ~/Code
 workspace_manager.filter_choices = function(choice)
-  if choice.is_workspace and not choice.is_saved then return true end
-  if choice.is_saved then return choice.access_time > os.time() - 14 * 86400 end
+  if choice.kind == "live" then return true end
+  if choice.kind == "saved" then
+    return choice.access_time > os.time() - 14 * 86400
+  end
   return (choice.path or ""):find("^~/Code/") ~= nil
 end
 ```

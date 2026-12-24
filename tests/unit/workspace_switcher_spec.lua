@@ -278,8 +278,8 @@ describe("workspace switcher", function()
 
   it("resolves distinct selector rows to their own suggestion paths", function()
     ctx.suggestions = {
-      { name = "shared", path = "~/first", is_workspace = false },
-      { name = "shared", path = "~/second", is_workspace = false },
+      { name = "shared", path = "~/first", kind = "suggestion" },
+      { name = "shared", path = "~/second", kind = "suggestion" },
     }
     ctx:open()
     local rows = ctx.selector.choices
@@ -294,7 +294,7 @@ describe("workspace switcher", function()
 
   it("prefers an existing workspace when a suggestion shares its name", function()
     ctx.suggestions = {
-      { name = "B", path = "~/elsewhere", is_workspace = false },
+      { name = "B", path = "~/elsewhere", kind = "suggestion" },
     }
     ctx:open()
     local row = ctx.selector.choices[#ctx.selector.choices]

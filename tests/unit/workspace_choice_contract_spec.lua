@@ -11,9 +11,7 @@ describe("workspace choice names", function()
         get_workspace_names = function() return { "/home/test/work", "~/work" } end,
       },
       run_child_process = function() return true, "~/project\n~/work" end,
-      split_by_newlines = function()
-        return { "~/project", "~/work" }
-      end,
+      split_by_newlines = function() return { "~/project", "~/work" } end,
     }
     package.loaded.wezterm = wezterm
     package.loaded["workspace_manager.settings"] = settings
@@ -37,7 +35,8 @@ describe("workspace choice names", function()
     assert.is_nil(choices[1].label)
     local cycle = data.get_workspace_cycle_order()
     assert.are.same({ "/home/test/work", "~/work" }, {
-      cycle[1].name, cycle[2].name,
+      cycle[1].name,
+      cycle[2].name,
     })
   end)
 
@@ -53,17 +52,23 @@ describe("workspace choice names", function()
       assert.are.equal("/saved", saved.path)
       return { { name = "  named  ", path = "~/dir" }, "~/project" }
     end
-    local choices, zoxide = data.get_custom_choices({}, workspaces)
+    local choices, zoxide = data.get_suggestions({}, workspaces)
     assert.is_false(zoxide)
-    assert.are.same({ name = "  named  ", path = "~/dir", is_workspace = false }, choices[1])
+    assert.are.same(
+      { name = "  named  ", path = "~/dir", kind = "suggestion" },
+      choices[1]
+    )
     assert.are.equal("~/project", choices[2].name)
   end)
 
   it("returns zoxide paths as suggestions with names", function()
     local data = setup()
-    local choices, zoxide = data.get_custom_choices({ ["~/work"] = true })
+    local choices, zoxide = data.get_suggestions({ ["~/work"] = true })
     assert.is_true(zoxide)
     assert.are.equal(1, #choices)
-    assert.are.same({ name = "~/project", path = "~/project", is_workspace = false }, choices[1])
+    assert.are.same(
+      { name = "~/project", path = "~/project", kind = "suggestion" },
+      choices[1]
+    )
   end)
 end)
