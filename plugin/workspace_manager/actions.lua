@@ -25,23 +25,12 @@ local M = {}
 ---@field spawn? { cwd?: string }
 
 ---@class WorkspaceManagerSwitcherContext
----@field workspace_choices WorkspaceManagerWorkspaceChoice[]
----@field custom_choices WorkspaceManagerSuggestionChoice[]
----@field is_zoxide boolean
----@field workspace_counts? table<string, WorkspaceManagerCounts>
----@field current_workspace string
----@field current_display string
----@field existing_workspace_ids table<string, boolean>
----@field saved_workspace_ids table<string, boolean>
----@field row_choices table<string, WorkspaceManagerFilterChoice>
-
----@class WorkspaceManagerDisplayChoice
----@field id string
----@field label string
-
----@class WorkspaceManagerFormattedChoice
----@field choice WorkspaceManagerFilterChoice
----@field label string
+---@field workspace_choices WorkspaceManagerChoice[] Live and saved workspace choices.
+---@field suggestions WorkspaceManagerChoice[] Non-workspace choices from zoxide or providers.
+---@field is_zoxide boolean Whether the suggestions came from the built-in zoxide source.
+---@field workspace_counts? table<string, WorkspaceManagerCounts> Counts for live workspace labels.
+---@field current_workspace string Exact name of the active workspace.
+---@field row_choices table<string, WorkspaceManagerChoice> Selector-row ID to normalized choice.
 
 -- ============================================================================
 -- Switcher Key Configuration
@@ -513,33 +502,22 @@ local function build_switcher_context(window)
   for _, choice in ipairs(workspace_choices) do
     workspace_names[choice.name] = true
   end
-  local custom_choices, is_zoxide =
-    data.get_custom_choices(workspace_names, workspace_choices)
+  local suggestions, is_zoxide =
+    data.get_suggestions(workspace_names, workspace_choices)
 
   local workspace_counts
   if settings.workspace_count_format then
     workspace_counts = data.get_workspace_counts()
   end
 
-  local current_workspace = window:active_workspace()
   local context = {
     workspace_choices = workspace_choices,
-    custom_choices = custom_choices,
+    suggestions = suggestions,
     is_zoxide = is_zoxide,
     workspace_counts = workspace_counts,
-    current_workspace = current_workspace,
-    current_display = current_workspace,
-    existing_workspace_ids = {},
-    saved_workspace_ids = {},
+    current_workspace = window:active_workspace(),
     row_choices = {},
   }
-  for _, choice in ipairs(workspace_choices) do
-    if choice.is_saved then
-      context.saved_workspace_ids[choice.name] = true
-    else
-      context.existing_workspace_ids[choice.name] = true
-    end
-  end
   return context
 end
 
@@ -555,9 +533,8 @@ local function get_switcher_filter()
       set[helpers.shorten_home_path(path)] = true
     end
     return function(choice)
-      if choice.is_workspace then return true end
-      return choice.path ~= nil
-          and set[helpers.shorten_home_path(choice.path)]
+      if choice.kind ~= "suggestion" then return true end
+      return choice.path ~= nil and set[helpers.shorten_home_path(choice.path)]
         or false
     end
   end
@@ -565,9 +542,9 @@ end
 
 ---Formats a live or saved workspace for the switcher.
 ---@param context WorkspaceManagerSwitcherContext
----@param choice WorkspaceManagerWorkspaceChoice
+---@param choice WorkspaceManagerChoice
 ---@param is_current boolean
----@return WorkspaceManagerFormattedChoice
+---@return string
 local function format_workspace_choice(context, choice, is_current)
   local count_suffix = ""
   if context.workspace_counts and context.workspace_counts[choice.name] then
@@ -578,25 +555,17 @@ local function format_workspace_choice(context, choice, is_current)
   end
 
   local category = is_current and "current" or "workspace"
-  if choice.is_saved and not is_current then category = "saved" end
+  if choice.kind == "saved" and not is_current then category = "saved" end
   local ws_icon = settings.workspace_icon or "●"
   local icon = is_current and (settings.workspace_icon_current or ws_icon)
     or ws_icon
   if category == "saved" then icon = settings.workspace_icon_saved or "○" end
-  return {
-    choice = choice,
-    label = theme.build_switcher_label(
-      icon,
-      choice.name,
-      count_suffix,
-      category
-    ),
-  }
+  return theme.build_switcher_label(icon, choice.name, count_suffix, category)
 end
 
 ---Builds all visible switcher choices in display order.
 ---@param context WorkspaceManagerSwitcherContext
----@return WorkspaceManagerDisplayChoice[]
+---@return WorkspaceManagerSelectorRow[]
 local function build_switcher_choices(context)
   local filter = get_switcher_filter()
   local choices = {}
@@ -609,9 +578,9 @@ local function build_switcher_choices(context)
       or settings.show_current_workspace_in_switcher
     if is_visible and (not filter or filter(choice)) then
       local group = is_current and current_choices
-        or choice.is_saved and saved_choices
+        or choice.kind == "saved" and saved_choices
         or live_choices
-      table.insert(group, format_workspace_choice(context, choice, is_current))
+      table.insert(group, choice)
     end
   end
   for _, choice in ipairs(current_choices) do
@@ -623,33 +592,38 @@ local function build_switcher_choices(context)
   for _, choice in ipairs(saved_choices) do
     table.insert(choices, choice)
   end
-  for _, choice in ipairs(context.custom_choices) do
-    if not filter or filter(choice) then
-      table.insert(choices, {
-        choice = choice,
-        label = theme.build_switcher_label(
-          settings.entry_icon or "·",
-          choice.name,
-          "",
-          "entry"
-        ),
-      })
-    end
+  for _, choice in ipairs(context.suggestions) do
+    if not filter or filter(choice) then table.insert(choices, choice) end
   end
-  for index, row in ipairs(choices) do
+  local rows = {}
+  for index, choice in ipairs(choices) do
     local id = tostring(index)
-    context.row_choices[id] = row.choice
-    row.choice = nil
-    row.id = id
+    context.row_choices[id] = choice
+    local label
+    if choice.kind == "live" or choice.kind == "saved" then
+      label = format_workspace_choice(
+        context,
+        choice,
+        choice.name == context.current_workspace
+      )
+    else
+      label = theme.build_switcher_label(
+        settings.entry_icon or "·",
+        choice.name,
+        "",
+        "entry"
+      )
+    end
+    rows[index] = { id = id, label = label }
   end
-  return choices
+  return rows
 end
 
 ---Builds normal and fuzzy-mode switcher descriptions.
----@param current_display string
+---@param current_workspace string
 ---@return string description
 ---@return string fuzzy_description
-local function build_switcher_descriptions(current_display)
+local function build_switcher_descriptions(current_workspace)
   local sep = " | "
   local accent = theme.get_color("prompt_accent")
   local muted = theme.get_color("muted")
@@ -665,7 +639,7 @@ local function build_switcher_descriptions(current_display)
   local fuzzy_prefix = ""
 
   if settings.show_current_workspace_hint then
-    workspace_item = { text = current_display, style = accent }
+    workspace_item = { text = current_workspace, style = accent }
     normal_prefix = sep
     fuzzy_prefix = sep
   end
@@ -792,32 +766,32 @@ end
 ---Selects an existing live workspace.
 ---@param window Window
 ---@param pane Pane
----@param workspace_name string
-local function select_live_workspace(window, pane, workspace_name)
-  switch_from_switcher(window, pane, { name = workspace_name })
-  local new_mux_window = data.get_current_mux_window(workspace_name)
-  restore_workspace_focus(workspace_name)
+---@param choice WorkspaceManagerChoice
+local function select_live_workspace(window, pane, choice)
+  switch_from_switcher(window, pane, { name = choice.name })
+  local new_mux_window = data.get_current_mux_window(choice.name)
+  restore_workspace_focus(choice.name)
   wezterm.emit(
     "workspace_manager.workspace_switcher.selected",
     new_mux_window,
     pane,
-    workspace_name
+    choice.name
   )
 end
 
 ---Selects and restores a saved-only workspace.
 ---@param window Window
 ---@param pane Pane
----@param workspace_name string
-local function select_saved_workspace(window, pane, workspace_name)
-  switch_from_switcher(window, pane, { name = workspace_name })
-  local new_mux_window = data.get_current_mux_window(workspace_name)
-  state.restore_workspace_state(workspace_name, new_mux_window)
+---@param choice WorkspaceManagerChoice
+local function select_saved_workspace(window, pane, choice)
+  switch_from_switcher(window, pane, { name = choice.name })
+  local new_mux_window = data.get_current_mux_window(choice.name)
+  state.restore_workspace_state(choice.name, new_mux_window)
   wezterm.emit(
     "workspace_manager.workspace_switcher.created",
     new_mux_window,
     pane,
-    workspace_name
+    choice.name
   )
 end
 
@@ -825,24 +799,24 @@ end
 ---@param context WorkspaceManagerSwitcherContext
 ---@param window Window
 ---@param pane Pane
----@param entry WorkspaceManagerSuggestionChoice
-local function select_custom_entry(context, window, pane, entry)
+---@param choice WorkspaceManagerChoice
+local function select_suggestion(context, window, pane, choice)
   local expanded_path
-  if entry.path then
+  if choice.path then
     local _
-    expanded_path = helpers.expand_home_path(entry.path)
+    expanded_path = helpers.expand_home_path(choice.path)
   end
 
   switch_from_switcher(window, pane, {
-    name = entry.name,
+    name = choice.name,
     spawn = { cwd = expanded_path or wezterm.home_dir },
   })
-  if context.is_zoxide and entry.path then
-    wezterm.run_child_process({ settings.zoxide_path, "add", "--", entry.path })
+  if context.is_zoxide and choice.path then
+    wezterm.run_child_process({ settings.zoxide_path, "add", "--", choice.path })
   end
   finish_workspace_creation(
     pane,
-    entry.name,
+    choice.name,
     expanded_path or wezterm.home_dir,
     expanded_path,
     true
@@ -850,44 +824,49 @@ local function select_custom_entry(context, window, pane, entry)
 end
 
 ---Deletes the selected saved or live workspace.
----@param context WorkspaceManagerSwitcherContext
 ---@param window Window
 ---@param pane Pane
----@param id string
-local function delete_selected_workspace(context, window, pane, id)
+---@param choice WorkspaceManagerChoice
+local function delete_selected_workspace(window, pane, choice)
   wezterm.log_info(
-    "workspace_manager: switcher delete action, id=" .. tostring(id)
+    "workspace_manager: switcher delete action, id=" .. tostring(choice.name)
   )
-  if id == window:active_workspace() then
+  if choice.name == window:active_workspace() then
     wezterm.log_warn(
       "workspace_manager: switcher blocked delete of active workspace"
     )
     helpers.notify(window, "Workspace", "Cannot delete active workspace")
-  elseif context.saved_workspace_ids[id] then
+  elseif choice.kind == "saved" then
     -- Saved-only workspace: remove its snapshot and history.
-    wezterm.log_info("workspace_manager: deleting saved-only workspace: " .. id)
-    remove_workspace_history(id)
-    state.remove_workspace_path(id)
-    if settings.session_enabled then state.delete_workspace_state(id) end
+    wezterm.log_info(
+      "workspace_manager: deleting saved-only workspace: " .. choice.name
+    )
+    remove_workspace_history(choice.name)
+    state.remove_workspace_path(choice.name)
+    if settings.session_enabled then
+      state.delete_workspace_state(choice.name)
+    end
     wezterm.emit(
       "workspace_manager.workspace_switcher.deleted",
       window,
       pane,
-      id
+      choice.name
     )
-  elseif context.existing_workspace_ids[id] then
-    if close_workspace_panes(id, window) then
-      remove_workspace_history(id)
-      state.remove_workspace_path(id)
+  elseif choice.kind == "live" then
+    if close_workspace_panes(choice.name, window) then
+      remove_workspace_history(choice.name)
+      state.remove_workspace_path(choice.name)
       if settings.session_enabled then
-        state.delete_workspace_state(id)
-        wezterm.log_info("workspace_manager: deleted saved state for: " .. id)
+        state.delete_workspace_state(choice.name)
+        wezterm.log_info(
+          "workspace_manager: deleted saved state for: " .. choice.name
+        )
       end
       wezterm.emit(
         "workspace_manager.workspace_switcher.deleted",
         window,
         pane,
-        id
+        choice.name
       )
     end
   else
@@ -897,23 +876,22 @@ local function delete_selected_workspace(context, window, pane, id)
 end
 
 ---Saves and closes the selected live workspace.
----@param context WorkspaceManagerSwitcherContext
 ---@param window Window
 ---@param pane Pane
----@param id string
-local function unload_selected_workspace(context, window, pane, id)
+---@param choice WorkspaceManagerChoice
+local function unload_selected_workspace(window, pane, choice)
   wezterm.log_info(
-    "workspace_manager: switcher unload action, id=" .. tostring(id)
+    "workspace_manager: switcher unload action, id=" .. tostring(choice.name)
   )
-  if id == window:active_workspace() then
+  if choice.name == window:active_workspace() then
     wezterm.log_warn(
       "workspace_manager: switcher blocked unload of active workspace"
     )
     helpers.notify(window, "Workspace", "Cannot unload active workspace")
-  elseif not context.existing_workspace_ids[id] then
+  elseif choice.kind ~= "live" then
     helpers.notify(window, "Workspace", "Cannot unload: not a live workspace")
   else
-    unload_workspace(id, window, pane)
+    unload_workspace(choice.name, window, pane)
   end
   reopen_switcher(window, pane)
 end
@@ -945,20 +923,16 @@ local function prompt_workspace_rename(window, pane, id, on_complete)
 end
 
 ---Prompts to rename a workspace selected in the switcher.
----@param context WorkspaceManagerSwitcherContext
 ---@param window Window
 ---@param pane Pane
----@param id string
-local function prompt_selected_workspace_rename(context, window, pane, id)
-  if
-    not context.existing_workspace_ids[id]
-    and not context.saved_workspace_ids[id]
-  then
+---@param choice WorkspaceManagerChoice
+local function prompt_selected_workspace_rename(window, pane, choice)
+  if choice.kind == "suggestion" then
     helpers.notify(window, "Workspace", "Cannot rename: not a workspace")
     reopen_switcher(window, pane)
     return
   end
-  prompt_workspace_rename(window, pane, id, reopen_switcher)
+  prompt_workspace_rename(window, pane, choice.name, reopen_switcher)
 end
 
 ---Prompts for a new workspace name.
@@ -1122,24 +1096,23 @@ local function handle_switcher_selection(context, window, pane, id, label)
 
   local choice = context.row_choices[id]
   if not choice then return end
-  id = choice.name
 
   if pending == "delete" then
-    delete_selected_workspace(context, window, pane, id)
+    delete_selected_workspace(window, pane, choice)
   elseif pending == "unload" then
-    unload_selected_workspace(context, window, pane, id)
+    unload_selected_workspace(window, pane, choice)
   elseif pending == "rename" then
-    prompt_selected_workspace_rename(context, window, pane, id)
+    prompt_selected_workspace_rename(window, pane, choice)
   elseif pending == "new" then
     prompt_workspace_name(window, pane)
   elseif pending == "new_at_path" then
     prompt_workspace_path(context, window, pane)
-  elseif context.existing_workspace_ids[id] then
-    select_live_workspace(window, pane, id)
-  elseif context.saved_workspace_ids[id] then
-    select_saved_workspace(window, pane, id)
+  elseif choice.kind == "live" then
+    select_live_workspace(window, pane, choice)
+  elseif choice.kind == "saved" then
+    select_saved_workspace(window, pane, choice)
   else
-    select_custom_entry(context, window, pane, choice)
+    select_suggestion(context, window, pane, choice)
   end
 end
 
@@ -1158,7 +1131,7 @@ function M.workspace_switcher()
       return
     end
     local description, fuzzy_description =
-      build_switcher_descriptions(context.current_display)
+      build_switcher_descriptions(context.current_workspace)
 
     switcher_state.pending_action = nil
     window:perform_action(
@@ -1437,11 +1410,7 @@ function M.save_workspace()
     end
     local save_ok = state.save_workspace_state(workspace, window)
     if save_ok then
-      helpers.notify(
-        window,
-        "Workspace",
-        "Saved: " .. workspace
-      )
+      helpers.notify(window, "Workspace", "Saved: " .. workspace)
     else
       helpers.notify(window, "Workspace", "Failed to save workspace", 4000)
     end

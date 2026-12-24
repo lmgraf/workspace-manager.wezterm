@@ -12,7 +12,7 @@ local M = {}
 ---@field panes integer
 
 ---Returns live and saved workspace choices in recency order.
----@return WorkspaceManagerWorkspaceChoice[]
+---@return WorkspaceManagerChoice[]
 function M.get_workspace_choices()
   local choices = {}
   local access_times = wezterm.GLOBAL.workspace_access_times or {}
@@ -21,8 +21,7 @@ function M.get_workspace_choices()
   for _, ws in ipairs(mux.get_workspace_names()) do
     table.insert(choices, {
       name = ws,
-      is_workspace = true,
-      is_saved = false,
+      kind = "live",
       access_time = access_times[ws] or 0,
       path = state.get_workspace_path(ws),
     })
@@ -34,8 +33,7 @@ function M.get_workspace_choices()
       local saved_path = state.get_saved_workspace_path(ws_name)
       table.insert(choices, {
         name = ws_name,
-        is_workspace = true,
-        is_saved = true,
+        kind = "saved",
         access_time = access_times[ws_name] or 0,
         path = saved_path,
       })
@@ -48,14 +46,15 @@ function M.get_workspace_choices()
 end
 
 ---Returns live workspace choices in alphabetical cycle order.
----@return WorkspaceManagerCycleChoice[]
+---@return WorkspaceManagerChoice[]
 function M.get_workspace_cycle_order()
   local choices = {}
 
   for _, ws in ipairs(mux.get_workspace_names()) do
     table.insert(choices, {
       name = ws,
-      is_saved = false,
+      kind = "live",
+      access_time = 0,
     })
   end
 
@@ -66,7 +65,7 @@ function M.get_workspace_cycle_order()
 end
 
 ---Returns live and saved workspace choices in alphabetical order.
----@return WorkspaceManagerWorkspaceChoice[]
+---@return WorkspaceManagerChoice[]
 function M.get_workspace_choices_alphabetical()
   local choices = M.get_workspace_choices()
   table.sort(choices, function(a, b) return a.name:lower() < b.name:lower() end)
@@ -95,33 +94,34 @@ function M.get_zoxide_paths(limit)
 end
 
 ---Returns zoxide suggestions not represented by an existing workspace.
----@param workspace_names table<string, boolean>
----@return WorkspaceManagerSuggestionChoice[]
+---@param workspace_names WorkspaceManagerNameSet Exact names already represented by workspaces.
+---@return WorkspaceManagerChoice[]
 function M.get_zoxide_choices(workspace_names)
   local choices = {}
   for _, path in ipairs(M.get_zoxide_paths()) do
     local name = helpers.derive_workspace_name(path)
     if not workspace_names[name] then
-      table.insert(choices, { name = name, path = path, is_workspace = false })
+      table.insert(choices, { name = name, path = path, kind = "suggestion" })
     end
   end
   return choices
 end
 
----Returns configured or zoxide suggestions.
----@return WorkspaceManagerSuggestionChoice | nil
-local function parse_custom_choice(entry)
-  if type(entry) == "string" then
+---Normalizes a raw provider suggestion into a switcher choice.
+---@param input WorkspaceManagerChoiceInput Raw string or table returned by a provider.
+---@return WorkspaceManagerChoice
+local function normalize_suggestion(input)
+  if type(input) == "string" then
     return {
-      name = helpers.derive_workspace_name(entry),
-      path = entry,
-      is_workspace = false,
+      name = helpers.derive_workspace_name(input),
+      path = input,
+      kind = "suggestion",
     }
-  elseif type(entry) == "table" then
+  elseif type(input) == "table" then
     return {
-      name = entry.name,
-      path = entry.path,
-      is_workspace = false,
+      name = input.name,
+      path = input.path,
+      kind = "suggestion",
     }
   else
     return error("invalid-entry")
@@ -129,11 +129,11 @@ local function parse_custom_choice(entry)
 end
 
 ---Returns configured or zoxide suggestions.
----@param workspace_names table<string, boolean>
----@param workspace_choices WorkspaceManagerWorkspaceChoice[]
----@return WorkspaceManagerSuggestionChoice[] choices
----@return boolean is_zoxide
-function M.get_custom_choices(workspace_names, workspace_choices)
+---@param workspace_names WorkspaceManagerNameSet Exact names already represented by workspaces.
+---@param workspace_choices WorkspaceManagerChoice[] Existing choices exposed to providers.
+---@return WorkspaceManagerChoice[] choices
+---@return boolean is_zoxide Whether the returned suggestions came from zoxide.
+function M.get_suggestions(workspace_names, workspace_choices)
   if settings.get_choices == false then return {}, false end
 
   if type(settings.get_choices) ~= "function" then
@@ -146,7 +146,7 @@ function M.get_custom_choices(workspace_names, workspace_choices)
     workspace_choices = workspace_choices,
   }) or {}
   for _, entry in ipairs(raw_choices) do
-    local choice = parse_custom_choice(entry)
+    local choice = normalize_suggestion(entry)
     if choice and choice.name and not workspace_names[choice.name] then
       table.insert(choices, choice)
     end

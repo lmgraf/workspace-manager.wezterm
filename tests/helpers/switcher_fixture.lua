@@ -95,8 +95,7 @@ function M.new()
     for _, name in ipairs({ "Saved", "B", "A" }) do
       table.insert(result, {
         name = name,
-        is_workspace = true,
-        is_saved = name == "Saved",
+        kind = name == "Saved" and "saved" or "live",
       })
     end
     return result
@@ -155,7 +154,11 @@ function M.new()
       get_workspace_cycle_order = function()
         local result = {}
         for _, name in ipairs(ctx.live_workspaces) do
-          table.insert(result, { name = name })
+          table.insert(result, {
+            name = name,
+            kind = "live",
+            access_time = 0,
+          })
         end
         return result
       end,
@@ -164,14 +167,14 @@ function M.new()
         ctx:record("alphabetical")
         return workspace_choices()
       end,
-      get_custom_choices = function(known, workspace_choices)
+      get_suggestions = function(known, workspace_choices)
         assert(known.A and known.B and known.Saved)
         assert(workspace_choices[1].name == "Saved")
         if ctx.suggestions then return ctx.suggestions, ctx.zoxide end
         return {
-          { name = "Named", is_workspace = false },
-          { name = "Project", path = "~/project", is_workspace = false },
-          { name = "~/raw", path = "~/raw", is_workspace = false },
+          { name = "Named", kind = "suggestion" },
+          { name = "Project", path = "~/project", kind = "suggestion" },
+          { name = "~/raw", path = "~/raw", kind = "suggestion" },
         }, ctx.zoxide
       end,
       get_current_mux_window = function(name) return "mux:" .. name end,
