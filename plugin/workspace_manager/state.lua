@@ -434,10 +434,7 @@ function M.get_saved_workspace_names()
     local filename = entry:match("([^/\\]+)$")
     if filename and filename:match("%.json$") then
       local ws_name = filename_to_workspace_name(filename)
-      if
-        not live_set[ws_name]
-        and not M.is_excluded_workspace(ws_name)
-      then
+      if not live_set[ws_name] and not M.is_excluded_workspace(ws_name) then
         table.insert(names, ws_name)
       end
     end

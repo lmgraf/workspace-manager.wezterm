@@ -175,7 +175,8 @@ function M.new()
           { name = "Named", kind = "suggestion" },
           { name = "Project", path = "~/project", kind = "suggestion" },
           { name = "~/raw", path = "~/raw", kind = "suggestion" },
-        }, ctx.zoxide
+        },
+          ctx.zoxide
       end,
       get_current_mux_window = function(name) return "mux:" .. name end,
       get_workspace_counts = function()
@@ -221,7 +222,9 @@ function M.new()
 
   function ctx:choose(id, pending)
     local show_current = self.settings.show_current_workspace_in_switcher
-    if id == self.current then self.settings.show_current_workspace_in_switcher = true end
+    if id == self.current then
+      self.settings.show_current_workspace_in_switcher = true
+    end
     self:open()
     self.settings.show_current_workspace_in_switcher = show_current
     assert(self.selector, "switcher did not open")
