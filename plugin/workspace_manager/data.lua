@@ -109,7 +109,7 @@ end
 
 ---Normalizes a raw provider suggestion into a switcher choice.
 ---@param input WorkspaceManagerChoiceInput Raw string or table returned by a provider.
----@return WorkspaceManagerChoice
+---@return WorkspaceManagerChoice|nil
 local function normalize_suggestion(input)
   if type(input) == "string" then
     return {
