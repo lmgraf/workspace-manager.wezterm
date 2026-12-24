@@ -20,7 +20,8 @@ function M.new()
   fake.mux = { get_active_workspace = function() return ctx.current end }
   package.loaded.wezterm = fake
 
-  local settings = { session_enabled = false, show_current_workspace_in_switcher = true }
+  local settings =
+    { session_enabled = false, show_current_workspace_in_switcher = true }
   local deps = {
     theme = {
       fg = function() return {} end,
@@ -75,7 +76,8 @@ function M.new()
         return {
           { name = "Custom", kind = "suggestion" },
           { name = "~/project", path = "~/project", kind = "suggestion" },
-        }, false
+        },
+          false
       end,
       get_current_mux_window = function(name) return { name = name } end,
     },

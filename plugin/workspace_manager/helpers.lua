@@ -88,9 +88,7 @@ end
 ---Expands a home-relative path for filesystem operations.
 ---@param path string
 ---@return string
-function M.expand_home_path(path)
-  return expand_home_path(path)
-end
+function M.expand_home_path(path) return expand_home_path(path) end
 
 ---Shortens a path under the home directory for display and path matching.
 ---@param path string
