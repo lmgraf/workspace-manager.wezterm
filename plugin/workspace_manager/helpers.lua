@@ -24,6 +24,28 @@ local function ascii_lower(value)
   return table.concat(result)
 end
 
+---Extend an array with new elements
+---@param target table The target array to append the elements to
+---@param source table The elements to append
+---@return table The mutated target array
+function M.extend(target, source)
+  for _, value in ipairs(source) do
+    target[#target + 1] = value
+  end
+  return target
+end
+
+---Merge a source table into a target table
+---@param target table The table to merge the entries into
+---@param source table The entries to merge
+---@return table The mutated target table
+function M.merge(target, source)
+  for key, value in pairs(source) do
+    target[key] = value
+  end
+  return target
+end
+
 -- ============================================================================
 -- Path Helpers
 -- ============================================================================
