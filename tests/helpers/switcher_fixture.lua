@@ -174,8 +174,7 @@ function M.new()
         end
         assert(known.A and known.B and known.Saved)
         assert(workspace_choices[1].name == "Saved")
-        if ctx.suggestions then return ctx.suggestions end
-        return {
+        local suggestions = ctx.suggestions or {
           { name = "Named", kind = "suggestion", provider = "custom" },
           {
             name = "Project",
@@ -190,6 +189,13 @@ function M.new()
             provider = ctx.zoxide and "zoxide" or "custom",
           },
         }
+        local filtered = {}
+        for _, choice in ipairs(suggestions) do
+          if not known[choice.name] then
+            table.insert(filtered, choice)
+          end
+        end
+        return filtered
       end,
       get_current_mux_window = function(name) return "mux:" .. name end,
       get_workspace_counts = function()

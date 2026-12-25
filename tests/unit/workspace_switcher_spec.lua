@@ -300,7 +300,14 @@ describe("workspace switcher", function()
         { name = "B", path = "~/elsewhere", kind = "suggestion" },
       }
       ctx:open()
-      local row = ctx.selector.choices[#ctx.selector.choices]
+      local matching_rows = {}
+      for _, row in ipairs(ctx.selector.choices) do
+        if row.label:find("B", 1, true) then
+          table.insert(matching_rows, row)
+        end
+      end
+      assert.are.equal(1, #matching_rows)
+      local row = matching_rows[1]
       ctx.selector.action(ctx.window, ctx.pane, row.id, row.label)
       check_switch("B", "selected", 0)
       assert.are.equal(0, #ctx:recorded("set_path"))

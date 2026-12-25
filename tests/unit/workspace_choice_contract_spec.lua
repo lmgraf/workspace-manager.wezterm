@@ -22,6 +22,12 @@ describe("workspace choice names", function()
     package.loaded["workspace_manager.settings"] = settings
     package.loaded["workspace_manager.helpers"] = {
       derive_workspace_name = function(path) return path end,
+      extend = function(target, source)
+        for _, value in ipairs(source) do
+          target[#target + 1] = value
+        end
+        return target
+      end,
     }
     package.loaded["workspace_manager.state"] = {
       get_workspace_path = function() end,
