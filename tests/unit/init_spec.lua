@@ -42,7 +42,9 @@ describe("plugin entrypoint", function()
 
       assert.are.equal("./plugin/?.lua;", package.path:sub(1, 15))
       assert.are.equal(plugin, require("workspace_manager.settings"))
-      assert.are.equal("zoxide", plugin.zoxide_path)
+      assert.are.equal(1, #plugin.providers)
+      assert.are.equal("zoxide", plugin.providers[1].name)
+      assert.are.equal("function", type(plugin.providers[1].collect))
       assert.is_false(plugin.session_enabled)
       for _, name in ipairs({
         "workspace_switcher",
@@ -54,7 +56,6 @@ describe("plugin entrypoint", function()
         "save_workspace",
         "apply_to_config",
         "get_switcher_legend",
-        "get_zoxide_paths",
       }) do
         assert.are.equal("function", type(plugin[name]), name)
       end

@@ -321,6 +321,7 @@ describe("workspace switcher", function()
     }) do
       ctx:reset()
       ctx.zoxide = scenario.zoxide or false
+      ctx.settings.providers[1].enabled = ctx.zoxide
       ctx:choose(scenario.id)
       check_switch(
         scenario.name,
@@ -372,6 +373,7 @@ describe("workspace switcher", function()
       for _, answer in ipairs({ "yes", "no", "cancel", "failure" }) do
         ctx:reset()
         ctx.directory_exists, ctx.zoxide = false, true
+        ctx.settings.providers[1].enabled = true
         ctx:choose("B", "new_at_path")
         ctx.prompt.action(ctx.window, ctx.pane, "~/new")
         assert.are.equal("A", ctx.current)

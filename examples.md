@@ -1,101 +1,105 @@
-# get_choices recipes
+# Suggestion provider recipes
 
-A collection of `get_choices` examples for the workspace switcher. Each recipe is self-contained and can be used as-is or combined with others.
+A collection of provider examples for the workspace switcher. Each recipe is
+self-contained and can be used as-is or combined with other providers.
 
-See the [Custom Choices](README.md#custom-choices) section of the README for the full field reference.
+See the [Suggestion Providers](README.md#suggestion-providers) section of the
+README for the full provider and choice reference.
 
 ---
 
 ## Directories from a folder + capped zoxide
 
-Scan a project directory for subdirectories, then append the top N entries from your zoxide history. Non-directory entries (files, symlinks, etc.) are filtered out via `pcall(wezterm.read_dir, path)`.
+Scan a project directory for subdirectories, then append the top ten entries
+from zoxide history.
 
 ```lua
-workspace_manager.get_choices = function()
-  local entries = {}
+local zoxide = require("workspace_manager.providers.zoxide")
 
-  -- All subdirectories of ~/Code
-  local ok, paths = pcall(wezterm.read_dir, wezterm.home_dir .. "/Code")
-  if ok and paths then
-    for _, path in ipairs(paths) do
-      if pcall(wezterm.read_dir, path) then
-        table.insert(entries, path)
+workspace_manager.providers = {
+  {
+    name = "code-directories",
+    collect = function()
+      local entries = {}
+      local ok, paths = pcall(wezterm.read_dir, wezterm.home_dir .. "/Code")
+      if ok and paths then
+        for _, path in ipairs(paths) do
+          if pcall(wezterm.read_dir, path) then table.insert(entries, path) end
+        end
       end
-    end
-  end
-
-  -- Top 10 entries from zoxide history
-  for _, path in ipairs(workspace_manager.get_zoxide_paths(10)) do
-    table.insert(entries, path)
-  end
-
-  return entries
-end
+      return entries
+    end,
+  },
+  zoxide.new("zoxide", { limit = 10 }),
+}
 ```
 
 ---
 
 ## Multiple project directories
 
-Scan several root directories and combine them into a single list.
+Scan several root directories and combine them into a single provider.
 
 ```lua
-workspace_manager.get_choices = function()
-  local entries = {}
-  local roots = {
-    wezterm.home_dir .. "/Code",
-    wezterm.home_dir .. "/Work",
-  }
+workspace_manager.providers = {
+  {
+    name = "project-directories",
+    collect = function()
+      local entries = {}
+      local roots = {
+        wezterm.home_dir .. "/Code",
+        wezterm.home_dir .. "/Work",
+      }
 
-  for _, root in ipairs(roots) do
-    local ok, paths = pcall(wezterm.read_dir, root)
-    if ok and paths then
-      for _, path in ipairs(paths) do
-        if pcall(wezterm.read_dir, path) then
-          table.insert(entries, path)
+      for _, root in ipairs(roots) do
+        local ok, paths = pcall(wezterm.read_dir, root)
+        if ok and paths then
+          for _, path in ipairs(paths) do
+            if pcall(wezterm.read_dir, path) then
+              table.insert(entries, path)
+            end
+          end
         end
       end
-    end
-  end
-
-  return entries
-end
+      return entries
+    end,
+  },
+}
 ```
 
 ---
 
 ## Static project list + zoxide
 
-Pin a fixed set of projects at the top, then fill in with zoxide history.
+Pin a fixed set of projects, then fill in with zoxide history.
 
 ```lua
-workspace_manager.get_choices = function()
-  local pinned = {
-    "~/Code/my-app",
-    "~/Code/infra",
-    "~/Notes",
-  }
+local zoxide = require("workspace_manager.providers.zoxide")
 
-  local entries = {}
-  for _, path in ipairs(pinned) do
-    table.insert(entries, path)
-  end
-  for _, path in ipairs(workspace_manager.get_zoxide_paths(10)) do
-    table.insert(entries, path)
-  end
-
-  return entries
-end
+workspace_manager.providers = {
+  {
+    name = "pinned-projects",
+    collect = function()
+      return {
+        "~/Code/my-app",
+        "~/Code/infra",
+        "~/Notes",
+      }
+    end,
+  },
+  zoxide.new("zoxide"),
+}
 ```
 
 ---
 
 ## Live workspaces only
 
-Only show workspaces currently running in memory — not ones from a previous session waiting to be restored.
+Only show workspaces currently running in memory—not ones from a previous
+session waiting to be restored.
 
 ```lua
-workspace_manager.get_choices = false
+workspace_manager.providers = false
 
 workspace_manager.filter_choices = function(choice)
   return choice.kind ~= "saved"
@@ -104,22 +108,24 @@ end
 
 ---
 
-## All workspaces, no extra entries
+## All workspaces, no suggestions
 
-Show both live and saved workspaces (requires `session_enabled = true`) but hide zoxide and custom suggestions.
+Show live and saved workspaces, but hide every provider suggestion.
 
 ```lua
-workspace_manager.get_choices = false
+workspace_manager.providers = false
 ```
 
 ---
 
 ## Zoxide only, capped
 
-Replace the default (uncapped) zoxide list with a shorter one.
+Replace the default zoxide provider with a shorter list.
 
 ```lua
-workspace_manager.get_choices = function()
-  return workspace_manager.get_zoxide_paths(25)
-end
+local zoxide = require("workspace_manager.providers.zoxide")
+
+workspace_manager.providers = {
+  zoxide.new("zoxide", { limit = 25 }),
+}
 ```
