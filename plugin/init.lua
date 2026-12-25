@@ -22,7 +22,7 @@ if plugin_dir then package.path = plugin_dir .. "/?.lua;" .. package.path end
 local M = require("workspace_manager.settings")
 local actions = require("workspace_manager.actions")
 local config_mod = require("workspace_manager.config")
-local data = require("workspace_manager.data")
+local zoxide = require("workspace_manager.providers.zoxide")
 
 -- Public API
 M.workspace_switcher = actions.workspace_switcher
@@ -34,6 +34,6 @@ M.rename_current_workspace = actions.rename_current_workspace
 M.save_workspace = actions.save_workspace
 M.apply_to_config = config_mod.apply_to_config
 M.get_switcher_legend = config_mod.get_switcher_legend
-M.get_zoxide_paths = function(limit) return data.get_zoxide_paths(limit) end
+M.providers = { zoxide.new("zoxide") }
 
 return M

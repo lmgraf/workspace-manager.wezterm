@@ -1,31 +1,18 @@
 ---@alias WorkspaceManagerCountFormat "compact"|"full"
 ---Lifecycle category for a normalized switcher choice.
----`live` and `saved` are existing workspaces; `suggestion` is a candidate
----that will create a workspace when selected.
 ---@alias WorkspaceManagerChoiceKind "live"|"saved"|"suggestion"
 ---@alias WorkspaceManagerSortOrder "recency"|"alphabetical"
 ---@alias WorkspaceManagerStatusFormat "icons"|"words"
 ---@alias WorkspaceManagerSwitcherAction "delete"|"unload"|"new"|"new_at_path"|"rename"
 ---@alias WorkspaceManagerThemeStyle string|FormatItem[]
----Set of exact workspace names, used for membership checks.
 ---@alias WorkspaceManagerNameSet table<string, boolean>
----Raw value accepted from a choice provider.
----@alias WorkspaceManagerChoiceInput string|WorkspaceManagerChoiceInputTable
----Provider that returns raw suggestions for the switcher.
----@alias WorkspaceManagerChoiceProvider fun(ctx: WorkspaceManagerChoiceContext): WorkspaceManagerChoiceInput[]
-
----@class WorkspaceManagerChoiceInputTable
----@field name string Suggested workspace name.
----@field path? string Initial working directory; defaults to the home directory.
-
----@class WorkspaceManagerChoiceContext
----@field workspace_choices WorkspaceManagerChoice[] Existing live and saved workspaces available to the provider.
 
 ---@class WorkspaceManagerChoice
 ---@field name string Exact workspace name shown and used for identity.
 ---@field path? string Initial working directory or tracked creation root.
 ---@field kind WorkspaceManagerChoiceKind Lifecycle category of this choice.
 ---@field access_time? integer Last access timestamp, or zero when unknown; used for workspaces.
+---@field provider WorkspaceManagerProviderName Provider that produced a suggestion.
 
 ---@class WorkspaceManagerSelectorRow
 ---@field id string Temporary row identifier used by InputSelector.
@@ -63,8 +50,7 @@
 ---@field entry_name? WorkspaceManagerThemeStyle Suggestion name style; falls back to `workspace_name`.
 
 ---@class WorkspaceManager
----@field zoxide_path string Path to the zoxide binary. Defaults to `zoxide`.
----@field get_choices? WorkspaceManagerChoiceProvider|false Custom suggestions; defaults to built-in zoxide, while `false` disables suggestions.
+---@field providers WorkspaceManagerProvider[]|false Add suggestions via providers, `false` disables suggestions
 ---@field filter_choices? string[]|WorkspaceManagerChoiceFilter Path allowlist for suggestions or predicate for every choice; defaults to no filtering.
 ---@field wezterm_path? string WezTerm executable override; defaults to automatic detection.
 ---@field show_current_workspace_in_switcher boolean Whether the active workspace appears in the switcher. Defaults to `false`.
@@ -99,13 +85,11 @@
 ---@field save_workspace fun(): KeyAssignment
 ---@field apply_to_config fun(config: Config)
 ---@field get_switcher_legend fun(): string
----@field get_zoxide_paths fun(limit?: integer): string[]
 
 ---@type WorkspaceManager
 local M = {}
 
-M.zoxide_path = "zoxide"
-M.get_choices = nil
+M.providers = {}
 M.filter_choices = nil
 M.wezterm_path = nil
 M.show_current_workspace_in_switcher = false

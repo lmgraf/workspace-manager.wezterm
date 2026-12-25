@@ -167,16 +167,29 @@ function M.new()
         ctx:record("alphabetical")
         return workspace_choices()
       end,
-      get_suggestions = function(known, workspace_choices)
+      get_suggestions = function(workspace_choices)
+        local known = {}
+        for _, choice in ipairs(workspace_choices) do
+          known[choice.name] = true
+        end
         assert(known.A and known.B and known.Saved)
         assert(workspace_choices[1].name == "Saved")
-        if ctx.suggestions then return ctx.suggestions, ctx.zoxide end
+        if ctx.suggestions then return ctx.suggestions end
         return {
-          { name = "Named", kind = "suggestion" },
-          { name = "Project", path = "~/project", kind = "suggestion" },
-          { name = "~/raw", path = "~/raw", kind = "suggestion" },
-        },
-          ctx.zoxide
+          { name = "Named", kind = "suggestion", provider = "custom" },
+          {
+            name = "Project",
+            path = "~/project",
+            kind = "suggestion",
+            provider = "custom",
+          },
+          {
+            name = "~/raw",
+            path = "~/raw",
+            kind = "suggestion",
+            provider = ctx.zoxide and "zoxide" or "custom",
+          },
+        }
       end,
       get_current_mux_window = function(name) return "mux:" .. name end,
       get_workspace_counts = function()
@@ -206,7 +219,12 @@ function M.new()
         B = "/home/test/b",
       },
     }
-    self.settings = { session_enabled = true, zoxide_path = "zoxide" }
+    self.settings = {
+      session_enabled = true,
+      providers = {
+        { name = "zoxide", enabled = false, opts = { path = "zoxide" } },
+      },
+    }
     package.loaded.wezterm = fake
     package.loaded["workspace_manager.settings"] = self.settings
     package.loaded["workspace_manager.helpers"] = deps.helpers
