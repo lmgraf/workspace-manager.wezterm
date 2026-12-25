@@ -20,8 +20,11 @@ function M.new()
   fake.mux = { get_active_workspace = function() return ctx.current end }
   package.loaded.wezterm = fake
 
-  local settings =
-    { session_enabled = false, show_current_workspace_in_switcher = true }
+  local settings = {
+    session_enabled = false,
+    show_current_workspace_in_switcher = true,
+    providers = {},
+  }
   local deps = {
     theme = {
       fg = function() return {} end,
