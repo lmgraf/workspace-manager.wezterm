@@ -4,7 +4,12 @@ describe("workspace choice names", function()
   after_each(modules.reset)
 
   local function setup()
-    local settings = { session_enabled = true, zoxide_path = "zoxide" }
+    local settings = {
+      session_enabled = true,
+      providers = {
+        { name = "zoxide", enabled = true, opts = {} },
+      },
+    }
     local wezterm = {
       GLOBAL = { workspace_access_times = { ["/home/test/work"] = 12 } },
       mux = {
@@ -17,6 +22,12 @@ describe("workspace choice names", function()
     package.loaded["workspace_manager.settings"] = settings
     package.loaded["workspace_manager.helpers"] = {
       derive_workspace_name = function(path) return path end,
+      extend = function(target, source)
+        for _, value in ipairs(source) do
+          target[#target + 1] = value
+        end
+        return target
+      end,
     }
     package.loaded["workspace_manager.state"] = {
       get_workspace_path = function() end,
@@ -43,32 +54,97 @@ describe("workspace choice names", function()
   it("passes workspace choices to custom providers", function()
     local data, settings = setup()
     local workspaces = data.get_workspace_choices()
-    settings.get_choices = function(ctx)
-      assert.are.equal(workspaces, ctx.workspace_choices)
-      local saved
-      for _, workspace in ipairs(ctx.workspace_choices) do
-        if workspace.name == "saved" then saved = workspace end
-      end
-      assert.are.equal("/saved", saved.path)
-      return { { name = "  named  ", path = "~/dir" }, "~/project" }
-    end
-    local choices, zoxide = data.get_suggestions({}, workspaces)
-    assert.is_false(zoxide)
-    assert.are.same(
-      { name = "  named  ", path = "~/dir", kind = "suggestion" },
-      choices[1]
-    )
+    settings.providers = {
+      {
+        name = "custom",
+        enabled = true,
+        opts = { source = "test" },
+        collect = function(opts, ctx)
+          assert.are.equal("test", opts.source)
+          assert.are.equal(workspaces, ctx.workspace_choices)
+          local saved
+          for _, workspace in ipairs(ctx.workspace_choices) do
+            if workspace.name == "saved" then saved = workspace end
+          end
+          assert.are.equal("/saved", saved.path)
+          return { { name = "  named  ", path = "~/dir" }, "~/project" }
+        end,
+      },
+    }
+    local choices = data.get_suggestions(workspaces)
+    assert.are.same({
+      name = "  named  ",
+      path = "~/dir",
+      kind = "suggestion",
+      provider = "custom",
+    }, choices[1])
     assert.are.equal("~/project", choices[2].name)
   end)
 
   it("returns zoxide paths as suggestions with names", function()
-    local data = setup()
-    local choices, zoxide = data.get_suggestions({ ["~/work"] = true })
-    assert.is_true(zoxide)
+    local data, settings = setup()
+    local workspaces = data.get_workspace_choices()
+    settings.providers = {
+      {
+        name = "zoxide",
+        opts = { path = "zoxide", limit = 100 },
+        collect = function() return { "~/project", "~/work" } end,
+      },
+    }
+    local choices = data.get_suggestions(workspaces)
     assert.are.equal(1, #choices)
-    assert.are.same(
-      { name = "~/project", path = "~/project", kind = "suggestion" },
-      choices[1]
-    )
+    assert.are.same({
+      name = "~/project",
+      path = "~/project",
+      kind = "suggestion",
+      provider = "zoxide",
+    }, choices[1])
+  end)
+
+  it("merges enabled providers and skips disabled providers", function()
+    local data, settings = setup()
+    local workspaces = data.get_workspace_choices()
+    settings.providers = {
+      {
+        name = "first",
+        opts = { value = "one" },
+        collect = function(opts) return { { name = opts.value } } end,
+      },
+      {
+        name = "disabled",
+        enabled = false,
+        collect = function() return { { name = "hidden" } } end,
+      },
+      {
+        name = "second",
+        collect = function() return { "~/second" } end,
+      },
+    }
+
+    local choices = data.get_suggestions(workspaces)
+    assert.are.equal(2, #choices)
+    assert.are.equal("first", choices[1].provider)
+    assert.are.equal("second", choices[2].provider)
+  end)
+
+  it("requires every provider to define collect", function()
+    setup()
+    local settings = require("workspace_manager.settings")
+    settings.providers = { { name = "invalid" } }
+    local providers = require("workspace_manager.providers")
+
+    assert.has_error(function() providers.validate() end)
+  end)
+
+  it("rejects duplicate provider names", function()
+    setup()
+    local settings = require("workspace_manager.settings")
+    settings.providers = {
+      { name = "duplicate", collect = function() return {} end },
+      { name = "duplicate", collect = function() return {} end },
+    }
+    local providers = require("workspace_manager.providers")
+
+    assert.has_error(function() providers.validate() end)
   end)
 end)

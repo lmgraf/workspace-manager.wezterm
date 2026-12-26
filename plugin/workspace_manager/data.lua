@@ -72,86 +72,78 @@ function M.get_workspace_choices_alphabetical()
   return choices
 end
 
----Returns up to `limit` paths from zoxide history as plain strings.
----@param limit? integer Maximum number of paths; defaults to all paths.
----@return string[]
-function M.get_zoxide_paths(limit)
-  local paths = {}
-  local success, stdout, _ = wezterm.run_child_process({
-    settings.zoxide_path,
-    "query",
-    "-l",
-  })
-  if success then
-    for _, path in ipairs(wezterm.split_by_newlines(stdout)) do
-      if path ~= "" then
-        table.insert(paths, path)
-        if limit and #paths >= limit then break end
-      end
+---Builds a set of exact workspace names
+---@param workspace_choices WorkspaceManagerChoice[] Existing choices exposed to providers.
+---@return WorkspaceManagerNameSet Set of exact workspace names
+function M.get_workspace_name_set(workspace_choices)
+  -- TODO: Dynamic programming
+  local workspace_names = {}
+  for key, choice in pairs(workspace_choices or {}) do
+    if type(choice) == "table" then
+      workspace_names[choice.name] = true
+    elseif choice then
+      workspace_names[key] = true
     end
   end
-  return paths
-end
-
----Returns zoxide suggestions not represented by an existing workspace.
----@param workspace_names WorkspaceManagerNameSet Exact names already represented by workspaces.
----@return WorkspaceManagerChoice[]
-function M.get_zoxide_choices(workspace_names)
-  local choices = {}
-  for _, path in ipairs(M.get_zoxide_paths()) do
-    local name = helpers.derive_workspace_name(path)
-    if not workspace_names[name] then
-      table.insert(choices, { name = name, path = path, kind = "suggestion" })
-    end
-  end
-  return choices
+  return workspace_names
 end
 
 ---Normalizes a raw provider suggestion into a switcher choice.
 ---@param input WorkspaceManagerChoiceInput Raw string or table returned by a provider.
+---@param provider_name WorkspaceManagerProviderName Provider that returned it.
 ---@return WorkspaceManagerChoice|nil
-local function normalize_suggestion(input)
+local function normalize_suggestion(input, provider_name)
   if type(input) == "string" then
     return {
       name = helpers.derive_workspace_name(input),
       path = input,
       kind = "suggestion",
+      provider = provider_name,
     }
   elseif type(input) == "table" then
     return {
       name = input.name,
       path = input.path,
       kind = "suggestion",
+      provider = provider_name,
     }
   else
     return error("invalid-entry")
   end
 end
 
----Returns configured or zoxide suggestions.
----@param workspace_names WorkspaceManagerNameSet Exact names already represented by workspaces.
----@param workspace_choices WorkspaceManagerChoice[] Existing choices exposed to providers.
----@return WorkspaceManagerChoice[] choices
----@return boolean is_zoxide Whether the returned suggestions came from zoxide.
-function M.get_suggestions(workspace_names, workspace_choices)
-  if settings.get_choices == false then return {}, false end
-
-  if type(settings.get_choices) ~= "function" then
-    -- Default: built-in zoxide
-    return M.get_zoxide_choices(workspace_names), true
-  end
-
+---Get the choices from a provider
+---@param provider WorkspaceManagerProvider
+---@param workspace_choices WorkspaceManagerChoice[]
+---@return WorkspaceManagerChoice[]
+function M.get_provider_choices(provider, workspace_choices)
   local choices = {}
-  local raw_choices = settings.get_choices({
-    workspace_choices = workspace_choices,
-  }) or {}
-  for _, entry in ipairs(raw_choices) do
-    local choice = normalize_suggestion(entry)
-    if choice and choice.name and not workspace_names[choice.name] then
-      table.insert(choices, choice)
+  local workspace_names = M.get_workspace_name_set(workspace_choices)
+  if provider.enabled ~= false then
+    local raw_choices = provider.collect(provider.opts or {}, {
+      workspace_choices = workspace_choices,
+    }) or {}
+    for _, entry in ipairs(raw_choices) do
+      local choice = normalize_suggestion(entry, provider.name)
+      if choice and choice.name and not workspace_names[choice.name] then
+        table.insert(choices, choice)
+      end
     end
   end
-  return choices, false
+  return choices
+end
+
+---Returns suggestions by all registered providers.
+---@param workspace_choices WorkspaceManagerChoice[] Existing choices exposed to providers.
+---@return WorkspaceManagerChoice[] choices
+function M.get_suggestions(workspace_choices)
+  if settings.providers == false or not settings.providers then return {} end
+
+  local choices = {}
+  for _, provider in ipairs(settings.providers) do
+    helpers.extend(choices, M.get_provider_choices(provider, workspace_choices))
+  end
+  return choices
 end
 
 ---Counts windows, tabs, and panes in each live workspace.

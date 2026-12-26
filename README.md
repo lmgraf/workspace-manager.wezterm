@@ -22,7 +22,7 @@ The switcher presents three categories of entries:
 
 - **Live workspaces**: currently running in memory. Switching is instant; no restore needed.
 - **Saved workspaces**: a workspace that has state on disk but isn't currently running. This happens when WezTerm exits, crashes, or you unload a live workspace with `Ctrl+U`. State is written to disk when you switch away, on a periodic timer, through a manual save, or immediately before unloading. These appear in the switcher when `session_enabled = true` so you can pick up where you left off. Selecting one spawns a new workspace and restores its full layout. Deleting a workspace via `Ctrl+D` removes both the live workspace and its state file, so it won't reappear.
-- **Suggestions**: directories from zoxide history by default, or a custom `get_choices` provider. Not workspaces yet. Selecting one creates a new workspace at that path. Set `get_choices = false` to disable suggestions entirely.
+- **Suggestions**: entries from the configured providers, with zoxide enabled by default. They are not workspaces yet; selecting one creates a new workspace. Set `providers = false` to disable suggestions entirely.
 
 Each row starts with a status prefix. Choose circles with `workspace_status_format = "icons"` (the default), or equal-width tags with `"words"`:
 
@@ -87,7 +87,7 @@ return config
 ## Requirements
 
 - [Wezterm](https://wezfurlong.org/wezterm/) (version 20230408-112425-69ae8472 or later for InputSelector)
-- [zoxide](https://github.com/ajeetdsouza/zoxide) (optional, used by default for directory history; can be replaced with a custom provider via `get_choices`)
+- [zoxide](https://github.com/ajeetdsouza/zoxide) (optional, enabled by default as a suggestion provider)
 - A `LEADER` key configured in your wezterm config
 
 ## Testing
@@ -216,8 +216,7 @@ config.key_tables.workspace_actions = {
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `wezterm_path` | string | Auto-detected | Path to wezterm executable (only needed if auto-detection fails) |
-| `zoxide_path` | string | `"zoxide"` | Path to zoxide binary (unused when `get_choices` is set) |
-| `get_choices` | function/false | `nil` | Custom entry provider function (see [Custom Choices](#custom-choices)). Defaults to zoxide when `nil`. Set to `false` to disable suggestions entirely. |
+| `providers` | table/false | zoxide provider | Suggestion providers (see [Suggestion Providers](#suggestion-providers)); set to `false` to disable suggestions |
 | `filter_choices` | table/function | `nil` | Filter switcher entries (see [Filtering Choices](#filtering-choices)). Table: exact path allowlist. Function: predicate receiving a choice object, return `true` to keep. |
 | `show_current_workspace_in_switcher` | boolean | `false` | Show current workspace in the switcher list |
 | `show_current_workspace_hint` | boolean | `true` | Show current workspace name in the switcher description bar |
@@ -263,7 +262,6 @@ All actions return a WezTerm action that can be used in keybindings:
 ### Helpers
 
 - `workspace_manager.get_switcher_legend()`: returns a formatted string of action key hints for use in `set_right_status()` (see [Status Bar Legend](#status-bar-legend))
-- `workspace_manager.get_zoxide_paths(limit?)`: returns up to `limit` paths from zoxide history as plain strings, for use inside a `get_choices` function. Omit `limit` to return all results. Respects `zoxide_path` if set.
 
 ### `apply_to_config(config)`
 
@@ -277,7 +275,7 @@ The unified switcher (`LEADER + s`) shows:
 
 1. **Active workspaces** (sorted by recency or alphabetically, marked with 󱂬 icon)
 2. **Saved workspaces** from previous sessions (also marked with 󱂬 icon, requires `session_enabled = true`)
-3. **Zoxide directory history** or **custom entries** from `get_choices` (marked with  icon)
+3. **Provider suggestions** from zoxide or custom providers (marked with  icon)
 
 While the switcher is open, additional actions are available via key bindings:
 
@@ -584,17 +582,21 @@ Common paths:
 
 ### Zoxide not found
 
-If you get errors about zoxide not being found, set the full path:
+If you get errors about zoxide not being found, configure the zoxide provider
+with its full executable path:
 
 ```lua
-workspace_manager.zoxide_path = "/usr/local/bin/zoxide"
--- or for Nix users:
-workspace_manager.zoxide_path = "/etc/profiles/per-user/yourusername/bin/zoxide"
+local zoxide = require("workspace_manager.providers.zoxide")
+workspace_manager.providers = {
+  zoxide.new("zoxide", {
+    path = "/usr/local/bin/zoxide",
+  }),
+}
 ```
 
 ### No workspaces shown
 
-Make sure you have zoxide installed and have some directory history. You can also create workspaces manually using `Ctrl+N` from within the switcher, or provide your own entry list via `get_choices` (see [Custom Choices](#custom-choices)).
+Make sure you have zoxide installed and have some directory history. You can also create workspaces manually using `Ctrl+N` from within the switcher, or add your own providers (see [Suggestion Providers](#suggestion-providers)).
 
 ### Icons not displaying
 
@@ -610,15 +612,28 @@ workspace_manager.notifications_enabled = true
 
 **Note:** On macOS, toast notifications require a code-signed application. If you're running WezTerm built from source, installed via Nix, or using a non-signed build, notifications will not work. Use the official signed release from [WezTerm releases](https://github.com/wez/wezterm/releases) if you want notifications.
 
-## Custom Choices
+## Suggestion Providers
 
-By default, the switcher shows directories from [zoxide](https://github.com/ajeetdsouza/zoxide) history below the workspace list. Set `get_choices` to replace zoxide with your own provider, or set it to `false` to disable suggestions entirely.
+By default, the switcher includes a zoxide provider below the workspace list.
+Replace `providers` with a list to configure one or more providers, or set it
+to `false` to disable suggestions entirely.
 
-### Field reference
+### Breaking changes
 
-`get_choices` receives a context with `workspace_choices`, the live and saved
-workspace choices. Existing providers that take no arguments still work.
-Each returned entry can be a **path string** or a **table**:
+The old single-provider API has been removed. Migrate configurations as
+follows:
+
+- Replace `get_choices` with a `providers` list containing `collect` functions.
+- Replace `zoxide_path` with the `path` option on the zoxide provider.
+- Replace `get_zoxide_paths()` calls with a zoxide provider configured with
+  `limit`, or with a provider that reads zoxide directly.
+- Replace `choice.is_workspace` and `choice.is_saved` checks with
+  `choice.kind == "live"`, `"saved"`, or `"suggestion"`.
+
+Each provider has a `name`, optional `enabled` flag, optional `opts` table, and
+a `collect(opts, context)` function. The context contains `workspace_choices`,
+the live and saved workspace choices. A provider returns path strings or
+choice tables:
 
 | Field | Required | Description |
 |-------|----------|-------------|
@@ -626,6 +641,9 @@ Each returned entry can be a **path string** or a **table**:
 | `path` | No | Working directory for the new workspace pane. Defaults to `~` when omitted. Supports `~` prefix. |
 
 A plain **path string** (e.g. `"~/Code/my-project"`) is treated as both the path and the source for the workspace name (derived from the path).
+
+The provider name is stored on each resulting suggestion as `choice.provider`.
+This lets actions or filters distinguish suggestions from different sources.
 
 ### How it works
 
@@ -637,36 +655,51 @@ A plain **path string** (e.g. `"~/Code/my-project"`) is treated as both the path
 
 ```lua
 -- Simplest: a list of paths. Workspace name derived from each path.
-workspace_manager.get_choices = function()
-  return {
-    "~/Code/project-alpha",
-    "~/Code/project-beta",
-    "/opt/work/service-one",
-  }
-end
+workspace_manager.providers = {
+  {
+    name = "projects",
+    collect = function()
+      return {
+        "~/Code/project-alpha",
+        "~/Code/project-beta",
+        "/opt/work/service-one",
+      }
+    end,
+  },
+}
 
 -- Named workspaces without a specific directory (cwd defaults to ~)
-workspace_manager.get_choices = function()
-  return {
-    { name = "api" },
-    { name = "frontend" },
-  }
-end
+workspace_manager.providers = {
+  {
+    name = "named-projects",
+    collect = function()
+      return {
+        { name = "api" },
+        { name = "frontend" },
+      }
+    end,
+  },
+}
 
 -- Named workspaces with a specific directory
-workspace_manager.get_choices = function()
-  return {
-    { name = "api",      path = "~/Code/api-server" },
-    { name = "frontend", path = "~/Code/web-app" },
-  }
-end
+workspace_manager.providers = {
+  {
+    name = "named-projects",
+    collect = function()
+      return {
+        { name = "api",      path = "~/Code/api-server" },
+        { name = "frontend", path = "~/Code/web-app" },
+      }
+    end,
+  },
+}
 
 ```
 
 To disable extra entries entirely (show only live and saved workspaces):
 
 ```lua
-workspace_manager.get_choices = false
+workspace_manager.providers = false
 ```
 
 For more composable recipes (directory scanning, capped zoxide, static + dynamic lists), see [examples.md](examples.md).

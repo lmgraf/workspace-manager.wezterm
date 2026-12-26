@@ -2,8 +2,11 @@
   "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
   "runtime.version": "Lua 5.4",
   "runtime.path": ["?.lua", "?/init.lua", "plugin/?.lua"],
+  "diagnostics.globals": ["describe", "it", "after_each"],
   "workspace.library": [
     "${env:USERPROFILE}/.config/wezterm/lua/wezterm-types",
-    "${env:HOME}/.config/wezterm/lua/wezterm-types"
+    "${env:HOME}/.config/wezterm/lua/wezterm-types",
+    "${3rd}/busted/library",
+    "${3rd}/luassert/library"
   ]
 }

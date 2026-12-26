@@ -7,6 +7,7 @@ local helpers = require("workspace_manager.helpers")
 local history = require("workspace_manager.history")
 local state = require("workspace_manager.state")
 local data = require("workspace_manager.data")
+local providers = require("workspace_manager.providers")
 
 local M = {}
 
@@ -26,8 +27,7 @@ local M = {}
 
 ---@class WorkspaceManagerSwitcherContext
 ---@field workspace_choices WorkspaceManagerChoice[] Live and saved workspace choices.
----@field suggestions WorkspaceManagerChoice[] Non-workspace choices from zoxide or providers.
----@field is_zoxide boolean Whether the suggestions came from the built-in zoxide source.
+---@field suggestions WorkspaceManagerChoice[] Non-workspace choices from providers.
 ---@field workspace_counts? table<string, WorkspaceManagerCounts> Counts for live workspace labels.
 ---@field current_workspace string Exact name of the active workspace.
 ---@field row_choices table<string, WorkspaceManagerChoice> Selector-row ID to normalized choice.
@@ -498,12 +498,7 @@ local function build_switcher_context(window)
     workspace_choices = data.get_workspace_choices()
   end
 
-  local workspace_names = {}
-  for _, choice in ipairs(workspace_choices) do
-    workspace_names[choice.name] = true
-  end
-  local suggestions, is_zoxide =
-    data.get_suggestions(workspace_names, workspace_choices)
+  local suggestions = data.get_suggestions(workspace_choices)
 
   local workspace_counts
   if settings.workspace_count_format then
@@ -513,7 +508,6 @@ local function build_switcher_context(window)
   local context = {
     workspace_choices = workspace_choices,
     suggestions = suggestions,
-    is_zoxide = is_zoxide,
     workspace_counts = workspace_counts,
     current_workspace = window:active_workspace(),
     row_choices = {},
@@ -795,12 +789,11 @@ local function select_saved_workspace(window, pane, choice)
   )
 end
 
----Creates a workspace from a configured or zoxide suggestion.
----@param context WorkspaceManagerSwitcherContext
+---Creates a workspace from a suggestion choice.
 ---@param window Window
 ---@param pane Pane
 ---@param choice WorkspaceManagerChoice
-local function select_suggestion(context, window, pane, choice)
+local function select_suggestion(window, pane, choice)
   local expanded_path
   if choice.path then
     local _
@@ -811,8 +804,14 @@ local function select_suggestion(context, window, pane, choice)
     name = choice.name,
     spawn = { cwd = expanded_path or wezterm.home_dir },
   })
-  if context.is_zoxide and choice.path then
-    wezterm.run_child_process({ settings.zoxide_path, "add", "--", choice.path })
+  -- TODO: remove special treatment, add hooks
+  if choice.provider == "zoxide" and choice.path then
+    wezterm.run_child_process({
+      providers.get_provider("zoxide").opts.path,
+      "add",
+      "--",
+      choice.path,
+    })
   end
   finish_workspace_creation(
     pane,
@@ -1021,11 +1020,10 @@ local function confirm_directory_creation(
 end
 
 ---Creates a workspace rooted at a path, prompting to create it if needed.
----@param context WorkspaceManagerSwitcherContext
 ---@param window Window
 ---@param pane Pane
 ---@param path string
-local function create_workspace_at_path(context, window, pane, path)
+local function create_workspace_at_path(window, pane, path)
   local workspace_name = helpers.derive_workspace_name(path)
   local expanded_path = helpers.expand_home_path(path)
   local function create_workspace()
@@ -1033,8 +1031,10 @@ local function create_workspace_at_path(context, window, pane, path)
       name = workspace_name,
       spawn = { cwd = expanded_path },
     })
-    if context.is_zoxide then
-      wezterm.run_child_process({ settings.zoxide_path, "add", "--", path })
+    -- TODO: remove special treatment, add hooks
+    local zoxide = providers.get_provider("zoxide")
+    if zoxide then
+      wezterm.run_child_process({ zoxide.opts.path, "add", "--", path })
     end
     finish_workspace_creation(
       pane,
@@ -1059,10 +1059,9 @@ local function create_workspace_at_path(context, window, pane, path)
 end
 
 ---Prompts for a new workspace path.
----@param context WorkspaceManagerSwitcherContext
 ---@param window Window
 ---@param pane Pane
-local function prompt_workspace_path(context, window, pane)
+local function prompt_workspace_path(window, pane)
   window:perform_action(
     act.PromptInputLine({
       description = wezterm.format(
@@ -1073,7 +1072,7 @@ local function prompt_workspace_path(context, window, pane)
           reopen_switcher(inner_win, inner_p)
           return
         end
-        create_workspace_at_path(context, inner_win, inner_p, line)
+        create_workspace_at_path(inner_win, inner_p, line)
       end),
     }),
     pane
@@ -1106,13 +1105,13 @@ local function handle_switcher_selection(context, window, pane, id, label)
   elseif pending == "new" then
     prompt_workspace_name(window, pane)
   elseif pending == "new_at_path" then
-    prompt_workspace_path(context, window, pane)
+    prompt_workspace_path(window, pane)
   elseif choice.kind == "live" then
     select_live_workspace(window, pane, choice)
   elseif choice.kind == "saved" then
     select_saved_workspace(window, pane, choice)
   else
-    select_suggestion(context, window, pane, choice)
+    select_suggestion(window, pane, choice)
   end
 end
 

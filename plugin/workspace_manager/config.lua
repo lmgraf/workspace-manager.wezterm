@@ -6,6 +6,7 @@ local helpers = require("workspace_manager.helpers")
 local history = require("workspace_manager.history")
 local state = require("workspace_manager.state")
 local actions = require("workspace_manager.actions")
+local providers = require("workspace_manager.providers")
 
 local M = {}
 
@@ -23,6 +24,8 @@ end
 ---Registers workspace tracking, session persistence, and switcher keys.
 ---@param config Config
 function M.apply_to_config(config)
+  providers.validate()
+
   -- Plugin actions track switches directly. Observe external switches too:
   -- WezTerm can reuse a focused GUI window without a focus-change event.
   ---Tracks an externally activated workspace when its GUI window is focused.

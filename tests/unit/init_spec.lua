@@ -40,9 +40,12 @@ describe("plugin entrypoint", function()
 
       local plugin = load_plugin({ plugin_dir = "./plugin" })
 
-      assert.are.equal("./plugin/?.lua;", package.path:sub(1, 15))
+      local plugin_path = "./plugin/?.lua;./plugin/?/init.lua;"
+      assert.are.equal(plugin_path, package.path:sub(1, #plugin_path))
       assert.are.equal(plugin, require("workspace_manager.settings"))
-      assert.are.equal("zoxide", plugin.zoxide_path)
+      assert.are.equal(1, #plugin.providers)
+      assert.are.equal("zoxide", plugin.providers[1].name)
+      assert.are.equal("function", type(plugin.providers[1].collect))
       assert.is_false(plugin.session_enabled)
       for _, name in ipairs({
         "workspace_switcher",
@@ -54,7 +57,6 @@ describe("plugin entrypoint", function()
         "save_workspace",
         "apply_to_config",
         "get_switcher_legend",
-        "get_zoxide_paths",
       }) do
         assert.are.equal("function", type(plugin[name]), name)
       end
@@ -76,7 +78,8 @@ describe("plugin entrypoint", function()
 
     load_plugin()
 
-    assert.are.equal("./plugin/?.lua;", package.path:sub(1, 15))
+    local plugin_path = "./plugin/?.lua;./plugin/?/init.lua;"
+    assert.are.equal(plugin_path, package.path:sub(1, #plugin_path))
   end)
 
   it("shares settings with dependencies and keeps session code lazy", function()
