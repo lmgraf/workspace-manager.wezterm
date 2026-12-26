@@ -1,4 +1,15 @@
+# Editor
+.vscode
+.IDEA
 .DS_Store
+
+# Agents
 .claude
+.codex
+
+# Worktrees
+.worktrees
+
+# Tests
 tests/*.sock
 tests/integration/*.sock
