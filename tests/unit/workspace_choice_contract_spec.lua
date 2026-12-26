@@ -72,15 +72,12 @@ describe("workspace choice names", function()
       },
     }
     local choices = data.get_suggestions(workspaces)
-    assert.are.same(
-      {
-        name = "  named  ",
-        path = "~/dir",
-        kind = "suggestion",
-        provider = "custom",
-      },
-      choices[1]
-    )
+    assert.are.same({
+      name = "  named  ",
+      path = "~/dir",
+      kind = "suggestion",
+      provider = "custom",
+    }, choices[1])
     assert.are.equal("~/project", choices[2].name)
   end)
 
@@ -91,22 +88,17 @@ describe("workspace choice names", function()
       {
         name = "zoxide",
         opts = { path = "zoxide", limit = 100 },
-        collect = function()
-          return { "~/project", "~/work" }
-        end,
+        collect = function() return { "~/project", "~/work" } end,
       },
     }
     local choices = data.get_suggestions(workspaces)
     assert.are.equal(1, #choices)
-    assert.are.same(
-      {
-        name = "~/project",
-        path = "~/project",
-        kind = "suggestion",
-        provider = "zoxide",
-      },
-      choices[1]
-    )
+    assert.are.same({
+      name = "~/project",
+      path = "~/project",
+      kind = "suggestion",
+      provider = "zoxide",
+    }, choices[1])
   end)
 
   it("merges enabled providers and skips disabled providers", function()
@@ -116,9 +108,7 @@ describe("workspace choice names", function()
       {
         name = "first",
         opts = { value = "one" },
-        collect = function(opts)
-          return { { name = opts.value } }
-        end,
+        collect = function(opts) return { { name = opts.value } } end,
       },
       {
         name = "disabled",
