@@ -317,10 +317,47 @@ describe("workspace switcher", function()
     })
   end)
 
+  it("prompts how to resolve a suggestion name conflict", function()
+    local switcher = SwitcherHarness.new({
+      current_workspace = "live_current",
+      live_workspaces = { "live_current", "live_other" },
+      saved_workspaces = {},
+      suggestions = {
+        {
+          name = "live_other",
+          path = "~/elsewhere",
+          kind = "suggestion",
+          provider = "custom",
+        },
+      },
+    })
+
+    switcher:select_suggestion({ name = "live_other", path = "~/elsewhere" })
+
+    assert.are.equal("Workspace name conflict", switcher.selector.title)
+    assert.are.same({
+      "Create with a new name",
+      "Switch existing",
+      "Cancel",
+    }, {
+      switcher.selector.choices[1].label,
+      switcher.selector.choices[2].label,
+      switcher.selector.choices[3].label,
+    })
+    switcher.selector.action(switcher.window, switcher.pane, "create_new")
+    switcher:submit_prompt("elsewhere_new")
+
+    assert.are.equal("elsewhere_new", switcher:current_workspace())
+    assert.are.same({ "elsewhere_new", "/home/test/elsewhere" }, {
+      switcher:get_calls("state.set_path")[1][1],
+      switcher:get_calls("state.set_path")[1][2],
+    })
+  end)
+
   it(
-    "prefers an existing workspace when a suggestion shares its name",
+    "switches to the existing workspace or cancels a suggestion conflict",
     function()
-      local switcher = SwitcherHarness.new({
+      local existing = SwitcherHarness.new({
         current_workspace = "live_current",
         live_workspaces = { "live_current", "live_other" },
         saved_workspaces = {},
@@ -333,16 +370,61 @@ describe("workspace switcher", function()
           },
         },
       })
-
-      switcher:open()
-      switcher:select_workspace("live_other")
-
-      assert.are.equal("live_other", switcher:current_workspace())
+      existing:select_suggestion({ name = "live_other", path = "~/elsewhere" })
+      existing.selector.action(
+        existing.window,
+        existing.pane,
+        "switch_existing"
+      )
+      assert.are.equal("live_other", existing:current_workspace())
       assert.are.equal(
         1,
-        #switcher:get_events("workspace_manager.workspace_switcher.selected")
+        #existing:get_events("workspace_manager.workspace_switcher.selected")
       )
-      assert.are.equal(0, #switcher:get_calls("state.set_path"))
+      assert.are.equal(0, #existing:get_calls("state.set_path"))
+
+      local saved = SwitcherHarness.new({
+        current_workspace = "live_current",
+        live_workspaces = { "live_current", "live_other" },
+        saved_workspaces = { "saved_archive" },
+        suggestions = {
+          {
+            name = "saved_archive",
+            path = "~/archive-source",
+            kind = "suggestion",
+            provider = "custom",
+          },
+        },
+      })
+      saved:select_suggestion({
+        name = "saved_archive",
+        path = "~/archive-source",
+      })
+      saved.selector.action(saved.window, saved.pane, "switch_existing")
+      assert.are.equal("saved_archive", saved:current_workspace())
+      assert.are.equal(1, #saved:get_calls("state.restore"))
+
+      local canceled = SwitcherHarness.new({
+        current_workspace = "live_current",
+        live_workspaces = { "live_current", "live_other" },
+        saved_workspaces = {},
+        suggestions = {
+          {
+            name = "live_other",
+            path = "~/elsewhere",
+            kind = "suggestion",
+            provider = "custom",
+          },
+        },
+      })
+      canceled:select_suggestion({ name = "live_other", path = "~/elsewhere" })
+      canceled.selector.action(canceled.window, canceled.pane, "cancel")
+      assert.are.equal("live_current", canceled:current_workspace())
+      assert.are.equal(0, #canceled:get_calls("state.set_path"))
+      assert.are.equal(
+        1,
+        #canceled:get_events("workspace_manager.switcher.canceled")
+      )
     end
   )
 
@@ -887,7 +969,7 @@ describe("workspace switcher", function()
     assert.are.equal(0, #switcher.timers)
   end)
 
-  it("renames live and saved targets and merges live workspaces", function()
+  it("renames live and saved targets and rejects occupied names", function()
     for _, target in ipairs({
       { name = "live_other", mux_workspace = "live_other", access_time = 2 },
       { name = "saved_archive", access_time = 3 },
@@ -924,27 +1006,34 @@ describe("workspace switcher", function()
       switcher:run_pending_timer()
     end
 
-    local merge = SwitcherHarness.new({
-      current_workspace = "live_current",
-      live_workspaces = { "live_current", "live_other" },
-      saved_workspaces = {},
-      mux_workspace = "live_other",
-      workspace_paths = {
-        live_current = "/work/current",
-        live_other = "/work/other",
-      },
-    })
-    merge:perform_switcher_action("rename", "live_other")
-    merge:submit_prompt("live_current")
-    assert.are.equal("live_current", merge:get_calls("move_window")[1][1])
-    assert.are.equal("live_other", merge:get_calls("state.remove_path")[1][1])
-    assert.are.equal(0, #merge:get_calls("state.rename_path"))
-    assert.is_nil(merge.wezterm_stub.GLOBAL.workspace_paths.live_other)
-    assert.are.equal(
-      "/work/current",
-      merge.wezterm_stub.GLOBAL.workspace_paths.live_current
-    )
-    merge:run_pending_timer()
+    for _, occupied_name in ipairs({ "live_current", "saved_archive" }) do
+      local collision = SwitcherHarness.new({
+        current_workspace = "live_current",
+        live_workspaces = { "live_current", "live_other" },
+        saved_workspaces = { "saved_archive" },
+        mux_workspace = "live_other",
+        workspace_paths = {
+          live_current = "/work/current",
+          live_other = "/work/other",
+        },
+      })
+      collision:perform_switcher_action("rename", "live_other")
+      collision:submit_prompt(occupied_name)
+
+      assert.are.equal(0, #collision:get_calls("move_window"))
+      assert.are.equal(0, #collision:get_calls("state.remove_path"))
+      assert.are.equal(0, #collision:get_calls("state.rename_path"))
+      assert.are.equal(0, #collision:get_events(event_prefix .. "renamed"))
+      assert.are.equal(
+        'Cannot rename: workspace "' .. occupied_name .. '" already exists',
+        collision:get_calls("notify")[1][1]
+      )
+      assert.are.equal(
+        "/work/other",
+        collision.wezterm_stub.GLOBAL.workspace_paths.live_other
+      )
+      collision:run_pending_timer()
+    end
 
     local suggestion = SwitcherHarness.new({
       current_workspace = "live_current",
