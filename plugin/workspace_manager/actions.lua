@@ -607,6 +607,15 @@ local function build_switcher_choices(context)
         "",
         "entry"
       )
+      if settings.show_suggestion_paths and choice.path then
+        label = label
+          .. theme.format({
+            {
+              text = " " .. helpers.shorten_home_path(choice.path),
+              style = theme.get_color("muted"),
+            },
+          })
+      end
     end
     rows[index] = { id = id, label = label }
   end

@@ -67,6 +67,7 @@
 ---@field workspace_icon_current? string Active-workspace status glyph. Defaults to `workspace_icon`.
 ---@field workspace_icon_saved? string Saved-workspace status glyph. Defaults to `○`.
 ---@field entry_icon? string Suggested-entry status glyph. Defaults to `·`.
+---@field show_suggestion_paths boolean Whether suggestion paths appear in switcher labels. Defaults to `true`.
 ---@field colors? WorkspaceManagerColors Theme style overrides. Defaults to the built-in palette.
 ---@field session_enabled boolean Whether session persistence is enabled. Defaults to `false`.
 ---@field session_periodic_save_interval? number Seconds between periodic saves; defaults to 600, while `nil` disables them.
@@ -106,6 +107,7 @@ M.workspace_icon = nil
 M.workspace_icon_current = nil
 M.workspace_icon_saved = nil
 M.entry_icon = nil
+M.show_suggestion_paths = false
 M.colors = nil
 
 M.session_enabled = false
