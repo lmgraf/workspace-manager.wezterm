@@ -40,7 +40,8 @@ describe("plugin entrypoint", function()
 
       local plugin = load_plugin({ plugin_dir = "./plugin" })
 
-      assert.are.equal("./plugin/?.lua;", package.path:sub(1, 15))
+      local plugin_path = "./plugin/?.lua;./plugin/?/init.lua;"
+      assert.are.equal(plugin_path, package.path:sub(1, #plugin_path))
       assert.are.equal(plugin, require("workspace_manager.settings"))
       assert.are.equal(1, #plugin.providers)
       assert.are.equal("zoxide", plugin.providers[1].name)
@@ -77,7 +78,8 @@ describe("plugin entrypoint", function()
 
     load_plugin()
 
-    assert.are.equal("./plugin/?.lua;", package.path:sub(1, 15))
+    local plugin_path = "./plugin/?.lua;./plugin/?/init.lua;"
+    assert.are.equal(plugin_path, package.path:sub(1, #plugin_path))
   end)
 
   it("shares settings with dependencies and keeps session code lazy", function()

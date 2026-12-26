@@ -16,7 +16,12 @@ if not plugin_dir then
     end
   end
 end
-if plugin_dir then package.path = plugin_dir .. "/?.lua;" .. package.path end
+if plugin_dir then
+  package.path = plugin_dir .. "/?.lua;"
+    .. plugin_dir
+    .. "/?/init.lua;"
+    .. package.path
+end
 
 ---@type WorkspaceManager
 local M = require("workspace_manager.settings")
