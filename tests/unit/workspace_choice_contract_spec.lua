@@ -6,6 +6,7 @@ describe("workspace choice names", function()
   local function setup()
     local settings = {
       session_enabled = true,
+      hide_matching_suggestions = false,
       providers = {
         { name = "zoxide", enabled = true, opts = {} },
       },
@@ -22,6 +23,7 @@ describe("workspace choice names", function()
     package.loaded["workspace_manager.settings"] = settings
     package.loaded["workspace_manager.helpers"] = {
       derive_workspace_name = function(path) return path end,
+      canonicalize_workspace_path = function(path) return path end,
       extend = function(target, source)
         for _, value in ipairs(source) do
           target[#target + 1] = value
@@ -92,13 +94,55 @@ describe("workspace choice names", function()
       },
     }
     local choices = data.get_suggestions(workspaces)
-    assert.are.equal(1, #choices)
+    assert.are.equal(2, #choices)
     assert.are.same({
       name = "~/project",
       path = "~/project",
       kind = "suggestion",
       provider = "zoxide",
     }, choices[1])
+    assert.are.same({
+      name = "~/work",
+      path = "~/work",
+      kind = "suggestion",
+      provider = "zoxide",
+    }, choices[2])
+  end)
+
+  it("hides only suggestions with matching names and canonical paths", function()
+    local data, settings = setup()
+    settings.hide_matching_suggestions = true
+    settings.providers = {
+      {
+        name = "custom",
+        collect = function()
+          return {
+            { name = "project", path = "/work/project" },
+            { name = "project", path = "/work/other" },
+            { name = "project" },
+          }
+        end,
+      },
+    }
+    local workspaces = {
+      { name = "project", path = "/work/project" },
+    }
+
+    local choices = data.get_suggestions(workspaces)
+
+    assert.are.equal(2, #choices)
+    assert.are.same({
+      name = "project",
+      path = "/work/other",
+      kind = "suggestion",
+      provider = "custom",
+    }, choices[1])
+    assert.are.same({
+      name = "project",
+      path = nil,
+      kind = "suggestion",
+      provider = "custom",
+    }, choices[2])
   end)
 
   it("merges enabled providers and skips disabled providers", function()

@@ -72,17 +72,16 @@ function M.get_workspace_choices_alphabetical()
   return choices
 end
 
----Builds a set of exact workspace names
+---Builds a set of paths for each workspace name
 ---@param workspace_choices WorkspaceManagerChoice[] Existing choices exposed to providers.
----@return WorkspaceManagerNameSet Set of exact workspace names
-function M.get_workspace_name_set(workspace_choices)
-  -- TODO: Dynamic programming
+---@return WorkspaceManagerPathSet Set of workspace paths grouped by workspace names
+function M.get_workspace_path_set(workspace_choices)
   local workspace_names = {}
-  for key, choice in pairs(workspace_choices or {}) do
-    if type(choice) == "table" then
-      workspace_names[choice.name] = true
-    elseif choice then
-      workspace_names[key] = true
+  for _, choice in ipairs(workspace_choices or {}) do
+    local canonical_path = helpers.canonicalize_workspace_path(choice.path)
+    if canonical_path then
+      workspace_names[choice.name] = workspace_names[choice.name] or {}
+      workspace_names[choice.name][canonical_path] = true
     end
   end
   return workspace_names
@@ -118,16 +117,13 @@ end
 ---@return WorkspaceManagerChoice[]
 function M.get_provider_choices(provider, workspace_choices)
   local choices = {}
-  local workspace_names = M.get_workspace_name_set(workspace_choices)
   if provider.enabled ~= false then
     local raw_choices = provider.collect(provider.opts or {}, {
       workspace_choices = workspace_choices,
     }) or {}
     for _, entry in ipairs(raw_choices) do
       local choice = normalize_suggestion(entry, provider.name)
-      if choice and choice.name and not workspace_names[choice.name] then
-        table.insert(choices, choice)
-      end
+      if choice and choice.name then table.insert(choices, choice) end
     end
   end
   return choices
@@ -140,8 +136,31 @@ function M.get_suggestions(workspace_choices)
   if settings.providers == false or not settings.providers then return {} end
 
   local choices = {}
+  local pathless_names = {}
+  local workspace_paths = settings.hide_matching_suggestions
+      and M.get_workspace_path_set(workspace_choices)
+    or {}
+
   for _, provider in ipairs(settings.providers) do
-    helpers.extend(choices, M.get_provider_choices(provider, workspace_choices))
+    for _, choice in ipairs(M.get_provider_choices(provider, workspace_choices)) do
+      local matches_workspace = false
+      if settings.hide_matching_suggestions then
+        local canonical_path = helpers.canonicalize_workspace_path(choice.path)
+        local matching_paths = workspace_paths[choice.name]
+        matches_workspace = canonical_path
+          and matching_paths
+          and matching_paths[canonical_path]
+      end
+      if not matches_workspace then
+        if choice.path ~= nil then
+          table.insert(choices, choice)
+        elseif not pathless_names[choice.name] then
+          -- Pathless duplicates share a name and cannot be distinguished in the UI.
+          pathless_names[choice.name] = true
+          table.insert(choices, choice)
+        end
+      end
+    end
   end
   return choices
 end

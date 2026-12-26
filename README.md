@@ -218,7 +218,9 @@ config.key_tables.workspace_actions = {
 | `wezterm_path` | string | Auto-detected | Path to wezterm executable (only needed if auto-detection fails) |
 | `providers` | table/false | zoxide provider | Suggestion providers (see [Suggestion Providers](#suggestion-providers)); set to `false` to disable suggestions |
 | `filter_choices` | table/function | `nil` | Filter switcher entries (see [Filtering Choices](#filtering-choices)). Table: exact path allowlist. Function: predicate receiving a choice object, return `true` to keep. |
+| `hide_matching_suggestions` | boolean | `false` | Hide suggestions when both the workspace name and known canonical path match |
 | `show_current_workspace_in_switcher` | boolean | `false` | Show current workspace in the switcher list |
+| `show_suggestion_paths` | boolean | `true` | Show known paths beside suggestion names in the switcher |
 | `show_current_workspace_hint` | boolean | `true` | Show current workspace name in the switcher description bar |
 | `start_in_fuzzy_mode` | boolean | `true` | Start switcher in fuzzy search mode (false for positional shortcuts) |
 | `notifications_enabled` | boolean | `false` | Enable toast notifications (requires code-signed wezterm on macOS) |

@@ -45,26 +45,19 @@ function M.get_zoxide_entries(zoxide_path, limit)
   return paths
 end
 
----Returns zoxide suggestions not represented by an existing workspace.
----@param opts ZoxideProviderOpts Provider options, including an optional `path`.
----@param ctx WorkspaceManagerChoiceContext Existing workspace choices.
+---Returns zoxide suggestions.
+---@param opts ZoxideProviderOpts Provider options.
+---@param _ctx WorkspaceManagerChoiceContext Provided context e.g. workspace_choices.
 ---@return WorkspaceManagerChoice[]
-function M.collect(opts, ctx)
-  local workspace_names = {}
-  for _, choice in ipairs(ctx.workspace_choices) do
-    workspace_names[choice.name] = true
-  end
-
+function M.collect(opts, _ctx)
   local choices = {}
   for _, path in ipairs(M.get_zoxide_entries(opts.path, opts.limit)) do
     local name = helpers.derive_workspace_name(path)
-    if not workspace_names[name] then
-      table.insert(choices, {
-        name = name,
-        path = path,
-        kind = "suggestion",
-      })
-    end
+    table.insert(choices, {
+      name = name,
+      path = path,
+      kind = "suggestion",
+    })
   end
   return choices
 end

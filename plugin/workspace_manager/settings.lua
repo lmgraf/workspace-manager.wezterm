@@ -5,7 +5,7 @@
 ---@alias WorkspaceManagerStatusFormat "icons"|"words"
 ---@alias WorkspaceManagerSwitcherAction "delete"|"unload"|"new"|"new_at_path"|"rename"
 ---@alias WorkspaceManagerThemeStyle string|FormatItem[]
----@alias WorkspaceManagerNameSet table<string, boolean>
+---@alias WorkspaceManagerPathSet table<string, table<string, boolean>>
 
 ---@class WorkspaceManagerChoice
 ---@field name string Exact workspace name shown and used for identity.
@@ -52,6 +52,7 @@
 ---@class WorkspaceManager
 ---@field providers WorkspaceManagerProvider[]|false Add suggestions via providers, `false` disables suggestions
 ---@field filter_choices? string[]|WorkspaceManagerChoiceFilter Path allowlist for suggestions or predicate for every choice; defaults to no filtering.
+---@field hide_matching_suggestions boolean Hide suggestions with the same name and known canonical path as a workspace. Defaults to `false`.
 ---@field wezterm_path? string WezTerm executable override; defaults to automatic detection.
 ---@field show_current_workspace_in_switcher boolean Whether the active workspace appears in the switcher. Defaults to `false`.
 ---@field show_current_workspace_hint boolean Whether descriptions include the active workspace. Defaults to `true`.
@@ -67,6 +68,7 @@
 ---@field workspace_icon_current? string Active-workspace status glyph. Defaults to `workspace_icon`.
 ---@field workspace_icon_saved? string Saved-workspace status glyph. Defaults to `○`.
 ---@field entry_icon? string Suggested-entry status glyph. Defaults to `·`.
+---@field show_suggestion_paths boolean Whether suggestion paths appear in switcher labels. Defaults to `true`.
 ---@field colors? WorkspaceManagerColors Theme style overrides. Defaults to the built-in palette.
 ---@field session_enabled boolean Whether session persistence is enabled. Defaults to `false`.
 ---@field session_periodic_save_interval? number Seconds between periodic saves; defaults to 600, while `nil` disables them.
@@ -91,6 +93,7 @@ local M = {}
 
 M.providers = {}
 M.filter_choices = nil
+M.hide_matching_suggestions = false
 M.wezterm_path = nil
 M.show_current_workspace_in_switcher = false
 M.show_current_workspace_hint = true
@@ -106,6 +109,7 @@ M.workspace_icon = nil
 M.workspace_icon_current = nil
 M.workspace_icon_saved = nil
 M.entry_icon = nil
+M.show_suggestion_paths = false
 M.colors = nil
 
 M.session_enabled = false
