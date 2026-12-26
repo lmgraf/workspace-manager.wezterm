@@ -22,7 +22,7 @@ The switcher presents three categories of entries:
 
 - **Live workspaces**: currently running in memory. Switching is instant; no restore needed.
 - **Saved workspaces**: a workspace that has state on disk but isn't currently running. This happens when WezTerm exits, crashes, or you unload a live workspace with `Ctrl+U`. State is written to disk when you switch away, on a periodic timer, through a manual save, or immediately before unloading. These appear in the switcher when `session_enabled = true` so you can pick up where you left off. Selecting one spawns a new workspace and restores its full layout. Deleting a workspace via `Ctrl+D` removes both the live workspace and its state file, so it won't reappear.
-- **Suggestions**: entries from the configured providers, with zoxide enabled by default. They are not workspaces yet; selecting one creates a new workspace. Set `providers = false` to disable suggestions entirely.
+- **Suggestions**: entries from the configured providers, with zoxide enabled by default. They are not workspaces yet; selecting one creates a new workspace. If its name is already in use, choose a new name, switch to the existing workspace, or cancel. Set `providers = false` to disable suggestions entirely.
 
 Each row starts with a status prefix. Choose circles with `workspace_status_format = "icons"` (the default), or equal-width tags with `"words"`:
 
@@ -285,7 +285,7 @@ While the switcher is open, additional actions are available via key bindings:
 - **`Ctrl+U`**: unload the highlighted live workspace. When session persistence applies, the workspace must save successfully before its panes are closed; its snapshot and history remain available for restoration. Persistence-disabled and excluded workspaces close without saving. The current workspace cannot be unloaded.
 - **`Ctrl+N`**: create a new named workspace. Input is a name; the new workspace opens at the default cwd.
 - **`Ctrl+P`**: create a new workspace rooted at a path. Input is a filesystem path; the workspace name is derived from the directory basename.
-- **`Ctrl+R`**: rename the highlighted workspace. If the new name matches an existing workspace, windows are merged into it.
+- **`Ctrl+R`**: rename the highlighted workspace. Names already used by a live or saved workspace are rejected.
 
 ### Switcher Keys
 
@@ -561,7 +561,7 @@ The plugin emits events you can hook into for custom behavior:
 |-------|------|-----------|
 | `workspace_manager.workspace_switcher.deleted` | After a workspace is deleted | `window, pane, workspace_name` |
 | `workspace_manager.workspace_switcher.unloaded` | After every pane in a live workspace is closed | `window, pane, workspace_name` |
-| `workspace_manager.workspace_switcher.renamed` | After a workspace is renamed or merged | `window, pane, old_name, new_name` |
+| `workspace_manager.workspace_switcher.renamed` | After a workspace is renamed | `window, pane, old_name, new_name` |
 
 ### Using resurrect.wezterm instead
 

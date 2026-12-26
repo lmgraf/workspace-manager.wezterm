@@ -412,7 +412,7 @@ local function remove_workspace_history(workspace_name)
   end
 end
 
----Renames or merges a workspace and its persisted state.
+---Renames a workspace if the destination name is unoccupied.
 ---@param old_name string
 ---@param new_name? string
 ---@param window Window
@@ -420,41 +420,27 @@ end
 local function do_rename_workspace(old_name, new_name, window, pane)
   if not new_name or new_name == "" or new_name == old_name then return end
 
-  -- Check if target name already exists (merge scenario)
-  local name_exists = false
-  for _, ws in ipairs(mux.get_workspace_names()) do
-    if ws == new_name then
-      name_exists = true
-      break
+  for _, choice in ipairs(data.get_workspace_choices()) do
+    if choice.name == new_name then
+      helpers.notify(
+        window,
+        "Workspace Rename",
+        'Cannot rename: workspace "' .. new_name .. '" already exists'
+      )
+      return
     end
   end
 
-  if name_exists then
-    helpers.notify(
-      window,
-      "Workspace Rename",
-      'Merging "' .. old_name .. '" into existing "' .. new_name .. '"',
-      3000
-    )
-    -- For merge: move windows to existing workspace
-    for _, mux_win in ipairs(mux.all_windows()) do
-      if mux_win:get_workspace() == old_name then
-        mux_win:set_workspace(new_name)
-      end
+  -- Only rename in mux if the workspace actually exists there (saved-only workspaces don't).
+  local old_exists_in_mux = false
+  for _, ws in ipairs(mux.get_workspace_names()) do
+    if ws == old_name then
+      old_exists_in_mux = true
+      break
     end
-    state.remove_workspace_path(old_name)
-  else
-    -- Only rename in mux if the workspace actually exists there (saved-only workspaces don't)
-    local old_exists_in_mux = false
-    for _, ws in ipairs(mux.get_workspace_names()) do
-      if ws == old_name then
-        old_exists_in_mux = true
-        break
-      end
-    end
-    if old_exists_in_mux then mux.rename_workspace(old_name, new_name) end
-    state.rename_workspace_path(old_name, new_name)
   end
+  if old_exists_in_mux then mux.rename_workspace(old_name, new_name) end
+  state.rename_workspace_path(old_name, new_name)
 
   -- Update history
   if wezterm.GLOBAL.workspace_access_times then
@@ -831,6 +817,115 @@ local function select_suggestion(window, pane, choice)
   )
 end
 
+---Finds an existing live or saved workspace by its exact name.
+---@param workspace_choices WorkspaceManagerChoice[]
+---@param name string
+---@return WorkspaceManagerChoice?
+local function find_workspace_choice(workspace_choices, name)
+  for _, choice in ipairs(workspace_choices) do
+    if choice.name == name then return choice end
+  end
+end
+
+---Prompts for a unique name before creating a conflicting suggestion.
+---@param window Window
+---@param pane Pane
+---@param workspace_choices WorkspaceManagerChoice[]
+---@param suggestion WorkspaceManagerChoice
+local function prompt_suggestion_new_name(
+  window,
+  pane,
+  workspace_choices,
+  suggestion
+)
+  window:perform_action(
+    act.PromptInputLine({
+      description = theme.format({
+        {
+          text = "Create from " .. suggestion.name,
+          style = theme.get_color("prompt_accent"),
+        },
+        { text = " | Enter new name:", style = theme.get_color("muted") },
+      }),
+      action = wezterm.action_callback(function(inner_win, inner_pane, name)
+        if not name or name == "" then
+          reopen_switcher(inner_win, inner_pane)
+          return
+        end
+        if find_workspace_choice(workspace_choices, name) then
+          helpers.notify(
+            inner_win,
+            "Workspace",
+            'Cannot create: workspace "' .. name .. '" already exists'
+          )
+          reopen_switcher(inner_win, inner_pane)
+          return
+        end
+
+        local renamed_suggestion = {}
+        for key, value in pairs(suggestion) do
+          renamed_suggestion[key] = value
+        end
+        renamed_suggestion.name = name
+        select_suggestion(inner_win, inner_pane, renamed_suggestion)
+      end),
+    }),
+    pane
+  )
+end
+
+---Asks how to proceed when a suggestion name is already in use.
+---@param window Window
+---@param pane Pane
+---@param workspace_choices WorkspaceManagerChoice[]
+---@param existing WorkspaceManagerChoice
+---@param suggestion WorkspaceManagerChoice
+local function prompt_suggestion_conflict(
+  window,
+  pane,
+  workspace_choices,
+  existing,
+  suggestion
+)
+  window:perform_action(
+    act.InputSelector({
+      title = "Workspace name conflict",
+      description = 'A workspace named "'
+        .. suggestion.name
+        .. '" already exists.',
+      fuzzy = false,
+      choices = {
+        { id = "create_new", label = "Create with a new name" },
+        { id = "switch_existing", label = "Switch existing" },
+        { id = "cancel", label = "Cancel" },
+      },
+      action = wezterm.action_callback(function(inner_win, inner_pane, id)
+        if id == "create_new" then
+          prompt_suggestion_new_name(
+            inner_win,
+            inner_pane,
+            workspace_choices,
+            suggestion
+          )
+        elseif id == "switch_existing" then
+          if existing.kind == "saved" then
+            select_saved_workspace(inner_win, inner_pane, existing)
+          else
+            select_live_workspace(inner_win, inner_pane, existing)
+          end
+        elseif id == "cancel" or not id then
+          wezterm.emit(
+            "workspace_manager.switcher.canceled",
+            inner_win,
+            inner_pane
+          )
+        end
+      end),
+    }),
+    pane
+  )
+end
+
 ---Deletes the selected saved or live workspace.
 ---@param window Window
 ---@param pane Pane
@@ -1120,7 +1215,19 @@ local function handle_switcher_selection(context, window, pane, id, label)
   elseif choice.kind == "saved" then
     select_saved_workspace(window, pane, choice)
   else
-    select_suggestion(window, pane, choice)
+    local existing =
+      find_workspace_choice(context.workspace_choices, choice.name)
+    if existing then
+      prompt_suggestion_conflict(
+        window,
+        pane,
+        context.workspace_choices,
+        existing,
+        choice
+      )
+    else
+      select_suggestion(window, pane, choice)
+    end
   end
 end
 
