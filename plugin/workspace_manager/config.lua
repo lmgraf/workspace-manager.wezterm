@@ -76,7 +76,8 @@ function M.apply_to_config(config)
         if not workspace_name then return end
         local ws_state = state.load_workspace_state(workspace_name)
         if not ws_state then return end
-        local _, expanded = helpers.normalize_workspace_name(workspace_name)
+        local cwd = state.get_saved_workspace_path(workspace_name)
+          or wezterm.home_dir
 
         local ws = ws_state.window_states and ws_state.window_states[1]
         local has_saved_pixels = ws
@@ -84,7 +85,7 @@ function M.apply_to_config(config)
           and ws.window_pixel_height
         -- Spawn window first; startup restore will wait for geometry to settle
         -- and then restore panes to avoid post-restore split reflow.
-        local spawn_args = { workspace = workspace_name, cwd = expanded }
+        local spawn_args = { workspace = workspace_name, cwd = cwd }
         if not has_saved_pixels and ws and ws.size then
           spawn_args.width = ws.size.cols
           spawn_args.height = ws.size.rows

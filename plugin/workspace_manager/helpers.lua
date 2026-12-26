@@ -24,6 +24,10 @@ local function ascii_lower(value)
   return table.concat(result)
 end
 
+-- ============================================================================
+-- Path Helpers
+-- ============================================================================
+
 ---Replaces Windows path separators without interpreting path contents as patterns.
 ---@param value string
 ---@return string
@@ -81,6 +85,20 @@ local function expand_home_path(path)
   return path
 end
 
+---Expands a home-relative path for filesystem operations.
+---@param path string
+---@return string
+function M.expand_home_path(path) return expand_home_path(path) end
+
+---Shortens a path under the home directory for display and path matching.
+---@param path string
+---@return string
+function M.shorten_home_path(path)
+  if not path then return path end
+  local expanded = expand_home_path(path)
+  return string.gsub(expanded, "^" .. wezterm.home_dir, "~")
+end
+
 ---Lowercases every segment using ASCII-only case folding.
 ---@param segments string[]
 local function lowercase_segments(segments)
@@ -94,16 +112,29 @@ end
 ---@return string?
 local function canonicalize_unc_path(path)
   local segments = slash_segments(path:sub(3))
-  if not segments[1] or segments[1] == "" or not segments[2] or segments[2] == "" then
+  if
+    not segments[1]
+    or segments[1] == ""
+    or not segments[2]
+    or segments[2] == ""
+  then
     return nil
   end
-  if segments[1] == "." or segments[1] == ".." or segments[2] == "." or segments[2] == ".." then
+  if
+    segments[1] == "."
+    or segments[1] == ".."
+    or segments[2] == "."
+    or segments[2] == ".."
+  then
     return nil
   end
 
   local tail = collapse_segments(segments, 3)
   lowercase_segments(tail)
-  local root = "//" .. ascii_lower(segments[1]) .. "/" .. ascii_lower(segments[2])
+  local root = "//"
+    .. ascii_lower(segments[1])
+    .. "/"
+    .. ascii_lower(segments[2])
   if #tail == 0 then return root end
   return root .. "/" .. table.concat(tail, "/")
 end
@@ -180,10 +211,6 @@ function M.get_wezterm_path()
   return exe_dir .. "/" .. exe_name
 end
 
--- ============================================================================
--- Path Normalization
--- ============================================================================
-
 ---Returns a canonical absolute path key suitable for path comparisons.
 ---This is lexical normalization only: it does not expand environment variables,
 ---resolve symlinks, access the filesystem, or accept bare relative paths.
@@ -196,46 +223,23 @@ function M.canonicalize_workspace_path(path)
   return canonicalize_posix_path(path)
 end
 
----Normalizes a workspace name for display and expands it for filesystem use.
----@param name string
----@return string normalized
----@return string expanded
-function M.normalize_workspace_name(name)
-  if not name then return name end
-  -- If starts with ~, expand to full path for cwd operations
-  local expanded = string.gsub(name, "^~", wezterm.home_dir)
-  -- For display/storage, always use ~ prefix for home paths
-  local normalized = string.gsub(expanded, "^" .. wezterm.home_dir, "~")
-  return normalized, expanded
-end
+---Derives a workspace name from a filesystem path.
+---@param path string
+---@return string
+function M.derive_workspace_name(path)
+  local shortened = M.shorten_home_path(path)
+  if not settings.use_basename_for_workspace_names then return shortened end
 
----Derives the workspace name and expanded path for a raw path.
----@param raw_path string
----@return string workspace_name
----@return string expanded_path
-function M.get_workspace_name_and_path(raw_path)
-  local normalized, expanded = M.normalize_workspace_name(raw_path)
+  local basename = string.match(shortened, "([^/\\]+)[/\\]*$")
+  if not basename or basename == "" then return shortened end
 
-  if not settings.use_basename_for_workspace_names then
-    return normalized, expanded
-  end
-
-  -- Extract basename
-  local basename = string.match(normalized, "([^/]+)$")
-
-  -- Fallback if extraction fails
-  if not basename or basename == "" then return normalized, expanded end
-
-  -- Check for duplicate basenames
   for _, ws in ipairs(mux.get_workspace_names()) do
-    local ws_normalized = M.normalize_workspace_name(ws)
-    if ws == basename and ws_normalized ~= normalized then
-      -- Conflict: fall back to full path
-      return normalized, expanded
+    if ws == basename and M.shorten_home_path(ws) ~= shortened then
+      return shortened
     end
   end
 
-  return basename, expanded
+  return basename
 end
 
 -- ============================================================================

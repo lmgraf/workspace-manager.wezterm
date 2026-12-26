@@ -134,9 +134,8 @@ end
 ---@param name string
 ---@return boolean
 function M.is_excluded_workspace(name)
-  local normalized = helpers.normalize_workspace_name(name)
   for _, excluded in ipairs(settings.session_exclude_workspaces) do
-    if normalized == excluded or name == excluded then return true end
+    if name == excluded then return true end
   end
   return false
 end
@@ -424,10 +423,9 @@ function M.get_saved_workspace_names()
     return names
   end
 
-  -- Build set of live workspace names (normalized)
+  -- Build a set of exact live workspace names.
   local live_set = {}
   for _, ws in ipairs(mux.get_workspace_names()) do
-    live_set[helpers.normalize_workspace_name(ws)] = true
     live_set[ws] = true
   end
 
@@ -436,12 +434,7 @@ function M.get_saved_workspace_names()
     local filename = entry:match("([^/\\]+)$")
     if filename and filename:match("%.json$") then
       local ws_name = filename_to_workspace_name(filename)
-      local normalized = helpers.normalize_workspace_name(ws_name)
-      if
-        not live_set[ws_name]
-        and not live_set[normalized]
-        and not M.is_excluded_workspace(ws_name)
-      then
+      if not live_set[ws_name] and not M.is_excluded_workspace(ws_name) then
         table.insert(names, ws_name)
       end
     end

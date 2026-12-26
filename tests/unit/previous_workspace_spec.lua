@@ -71,7 +71,12 @@ describe("previous workspace tracking", function()
         ctx.actions
           .switcher_keymap("n", "CTRL", mode)
           .action(ctx.window, ctx.pane)
-        ctx.selector(ctx.window, ctx.pane, "B", "B")
+        ctx.selector(
+          ctx.window,
+          ctx.pane,
+          ctx.selector_choices[1].id,
+          "selected"
+        )
         assert.is_function(ctx.prompt)
         ctx.prompt(ctx.window, ctx.pane, "Created")
         check_pair("Created", "A")
@@ -129,14 +134,18 @@ describe("previous workspace tracking", function()
     function()
       ctx.settings.session_enabled = true
       ctx.settings.session_restore_on_startup = true
+      ctx.saved_path = "/home/test/saved"
       package.loaded["workspace_manager.session.pane_tree"] = {}
+      local spawn_cwd
       ctx.fake.mux.spawn_window = function(opts)
         ctx.current = opts.workspace
+        spawn_cwd = opts.cwd
         return {}, ctx.pane, {}
       end
       ctx.config.apply_to_config({})
 
       ctx.events["gui-startup"]()
+      assert.are.equal("/home/test/saved", spawn_cwd)
       check_pair("B", nil)
       ctx.next_workspace(ctx.window, ctx.pane)
       check_pair("C", "B")

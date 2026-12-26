@@ -98,7 +98,7 @@ Only show workspaces currently running in memory — not ones from a previous se
 workspace_manager.get_choices = false
 
 workspace_manager.filter_choices = function(choice)
-  return not choice.is_saved
+  return choice.kind ~= "saved"
 end
 ```
 

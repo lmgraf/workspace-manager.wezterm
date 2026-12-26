@@ -1,43 +1,37 @@
 ---@alias WorkspaceManagerCountFormat "compact"|"full"
+---Lifecycle category for a normalized switcher choice.
+---`live` and `saved` are existing workspaces; `suggestion` is a candidate
+---that will create a workspace when selected.
+---@alias WorkspaceManagerChoiceKind "live"|"saved"|"suggestion"
 ---@alias WorkspaceManagerSortOrder "recency"|"alphabetical"
 ---@alias WorkspaceManagerStatusFormat "icons"|"words"
 ---@alias WorkspaceManagerSwitcherAction "delete"|"unload"|"new"|"new_at_path"|"rename"
 ---@alias WorkspaceManagerThemeStyle string|FormatItem[]
+---Set of exact workspace names, used for membership checks.
+---@alias WorkspaceManagerNameSet table<string, boolean>
+---Raw value accepted from a choice provider.
+---@alias WorkspaceManagerChoiceInput string|WorkspaceManagerChoiceInputTable
+---Provider that returns raw suggestions for the switcher.
+---@alias WorkspaceManagerChoiceProvider fun(ctx: WorkspaceManagerChoiceContext): WorkspaceManagerChoiceInput[]
 
----@class WorkspaceManagerCustomChoiceInput
----@field name string Workspace name and default display label.
+---@class WorkspaceManagerChoiceInputTable
+---@field name string Suggested workspace name.
 ---@field path? string Initial working directory; defaults to the home directory.
----@field label? string Display label used instead of `name`.
 
----@alias WorkspaceManagerChoiceInput string|WorkspaceManagerCustomChoiceInput
----@alias WorkspaceManagerChoiceProvider fun(): WorkspaceManagerChoiceInput[]
+---@class WorkspaceManagerChoiceContext
+---@field workspace_choices WorkspaceManagerChoice[] Existing live and saved workspaces available to the provider.
 
----@class WorkspaceManagerWorkspaceChoice
----@field id string Raw workspace name.
----@field label string Unformatted display label.
----@field normalized string Home-relative normalized name.
----@field is_workspace true
----@field is_saved boolean Whether the workspace exists only on disk.
----@field access_time integer Last access timestamp, or zero when unknown.
----@field path? string Canonical creation root when tracked by the plugin.
+---@class WorkspaceManagerChoice
+---@field name string Exact workspace name shown and used for identity.
+---@field path? string Initial working directory or tracked creation root.
+---@field kind WorkspaceManagerChoiceKind Lifecycle category of this choice.
+---@field access_time? integer Last access timestamp, or zero when unknown; used for workspaces.
 
----@class WorkspaceManagerCycleChoice
----@field id string Raw workspace name.
----@field label string Unformatted display label.
----@field normalized string Home-relative normalized name.
----@field is_saved false
+---@class WorkspaceManagerSelectorRow
+---@field id string Temporary row identifier used by InputSelector.
+---@field label string Display label shown by InputSelector.
 
----@class WorkspaceManagerSuggestionChoice
----@field id string Workspace name or source path.
----@field label string Unformatted display label.
----@field normalized string Home-relative normalized name or path.
----@field is_workspace false
----@field name? string Explicit workspace name from a custom provider.
----@field path? string Initial working directory from a custom provider.
----@field has_path? boolean Whether a custom provider supplied `path`.
-
----@alias WorkspaceManagerFilterChoice WorkspaceManagerWorkspaceChoice|WorkspaceManagerSuggestionChoice
----@alias WorkspaceManagerChoiceFilter fun(choice: WorkspaceManagerFilterChoice): boolean
+---@alias WorkspaceManagerChoiceFilter fun(choice: WorkspaceManagerChoice): boolean
 
 ---@class WorkspaceManagerKeyBinding
 ---@field key string Key identifier accepted by WezTerm.

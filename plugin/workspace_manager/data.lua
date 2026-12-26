@@ -12,21 +12,17 @@ local M = {}
 ---@field panes integer
 
 ---Returns live and saved workspace choices in recency order.
----@return WorkspaceManagerWorkspaceChoice[]
+---@return WorkspaceManagerChoice[]
 function M.get_workspace_choices()
   local choices = {}
   local access_times = wezterm.GLOBAL.workspace_access_times or {}
 
   -- Live (in-memory) workspaces
   for _, ws in ipairs(mux.get_workspace_names()) do
-    local normalized = helpers.normalize_workspace_name(ws)
     table.insert(choices, {
-      id = ws,
-      label = normalized,
-      normalized = normalized,
-      is_workspace = true,
-      is_saved = false,
-      access_time = access_times[normalized] or 0,
+      name = ws,
+      kind = "live",
+      access_time = access_times[ws] or 0,
       path = state.get_workspace_path(ws),
     })
   end
@@ -34,15 +30,11 @@ function M.get_workspace_choices()
   -- Saved (on-disk only) workspaces, when session is enabled
   if settings.session_enabled then
     for _, ws_name in ipairs(state.get_saved_workspace_names()) do
-      local normalized = helpers.normalize_workspace_name(ws_name)
       local saved_path = state.get_saved_workspace_path(ws_name)
       table.insert(choices, {
-        id = ws_name,
-        label = normalized,
-        normalized = normalized,
-        is_workspace = true,
-        is_saved = true,
-        access_time = access_times[normalized] or access_times[ws_name] or 0,
+        name = ws_name,
+        kind = "saved",
+        access_time = access_times[ws_name] or 0,
         path = saved_path,
       })
     end
@@ -54,37 +46,29 @@ function M.get_workspace_choices()
 end
 
 ---Returns live workspace choices in alphabetical cycle order.
----@return WorkspaceManagerCycleChoice[]
+---@return WorkspaceManagerChoice[]
 function M.get_workspace_cycle_order()
   local choices = {}
 
   for _, ws in ipairs(mux.get_workspace_names()) do
-    local normalized = helpers.normalize_workspace_name(ws)
     table.insert(choices, {
-      id = ws,
-      label = normalized,
-      normalized = normalized,
-      is_saved = false,
+      name = ws,
+      kind = "live",
+      access_time = 0,
     })
   end
 
   -- Sort alphabetically (case-insensitive) for predictable cycling
-  table.sort(
-    choices,
-    function(a, b) return a.normalized:lower() < b.normalized:lower() end
-  )
+  table.sort(choices, function(a, b) return a.name:lower() < b.name:lower() end)
 
   return choices
 end
 
 ---Returns live and saved workspace choices in alphabetical order.
----@return WorkspaceManagerWorkspaceChoice[]
+---@return WorkspaceManagerChoice[]
 function M.get_workspace_choices_alphabetical()
   local choices = M.get_workspace_choices()
-  table.sort(
-    choices,
-    function(a, b) return a.normalized:lower() < b.normalized:lower() end
-  )
+  table.sort(choices, function(a, b) return a.name:lower() < b.name:lower() end)
   return choices
 end
 
@@ -110,79 +94,64 @@ function M.get_zoxide_paths(limit)
 end
 
 ---Returns zoxide suggestions not represented by an existing workspace.
----@param workspace_normalized_set table<string, boolean>
----@return WorkspaceManagerSuggestionChoice[]
-function M.get_zoxide_choices(workspace_normalized_set)
+---@param workspace_names WorkspaceManagerNameSet Exact names already represented by workspaces.
+---@return WorkspaceManagerChoice[]
+function M.get_zoxide_choices(workspace_names)
   local choices = {}
-  local success, stdout, _ = wezterm.run_child_process({
-    settings.zoxide_path,
-    "query",
-    "-l",
-  })
-
-  if success then
-    for _, path in ipairs(wezterm.split_by_newlines(stdout)) do
-      if path ~= "" then
-        local normalized = helpers.normalize_workspace_name(path)
-        if not workspace_normalized_set[normalized] then
-          table.insert(choices, {
-            id = path,
-            label = normalized,
-            normalized = normalized,
-            is_workspace = false,
-          })
-        end
-      end
+  for _, path in ipairs(M.get_zoxide_paths()) do
+    local name = helpers.derive_workspace_name(path)
+    if not workspace_names[name] then
+      table.insert(choices, { name = name, path = path, kind = "suggestion" })
     end
   end
-
   return choices
 end
 
----Returns configured or zoxide suggestions and any workspace label overrides.
----@param workspace_normalized_set table<string, boolean>
----@return WorkspaceManagerSuggestionChoice[] choices
----@return boolean is_zoxide
----@return table<string, string> label_overrides
-function M.get_custom_choices(workspace_normalized_set)
-  if settings.get_choices == false then return {}, false, {} end
+---Normalizes a raw provider suggestion into a switcher choice.
+---@param input WorkspaceManagerChoiceInput Raw string or table returned by a provider.
+---@return WorkspaceManagerChoice|nil
+local function normalize_suggestion(input)
+  if type(input) == "string" then
+    return {
+      name = helpers.derive_workspace_name(input),
+      path = input,
+      kind = "suggestion",
+    }
+  elseif type(input) == "table" then
+    return {
+      name = input.name,
+      path = input.path,
+      kind = "suggestion",
+    }
+  else
+    return error("invalid-entry")
+  end
+end
 
-  if type(settings.get_choices) == "function" then
-    local raw = settings.get_choices() or {}
-    local choices = {}
-    local label_overrides = {} -- name -> custom label (applied to live workspace entries too)
-    for _, entry in ipairs(raw) do
-      local name, path, label
-      if type(entry) == "string" then
-        -- Treat as a path: derive name from path for display
-        path = entry
-        name = helpers.normalize_workspace_name(entry)
-      elseif type(entry) == "table" then
-        name = entry.name
-        path = entry.path
-        label = entry.label
-      end
-      if name then
-        if label then label_overrides[name] = label end
-        local normalized = helpers.normalize_workspace_name(name)
-        if not workspace_normalized_set[normalized] then
-          table.insert(choices, {
-            id = name, -- always keyed by name so it doesn't collide with existing workspace ids
-            name = name,
-            path = path, -- stored separately; nil for name-only entries
-            label = label or normalized,
-            normalized = normalized,
-            is_workspace = false,
-            has_path = path ~= nil,
-          })
-        end
-      end
-    end
-    return choices, false, label_overrides
+---Returns configured or zoxide suggestions.
+---@param workspace_names WorkspaceManagerNameSet Exact names already represented by workspaces.
+---@param workspace_choices WorkspaceManagerChoice[] Existing choices exposed to providers.
+---@return WorkspaceManagerChoice[] choices
+---@return boolean is_zoxide Whether the returned suggestions came from zoxide.
+function M.get_suggestions(workspace_names, workspace_choices)
+  if settings.get_choices == false then return {}, false end
+
+  if type(settings.get_choices) ~= "function" then
+    -- Default: built-in zoxide
+    return M.get_zoxide_choices(workspace_names), true
   end
 
-  -- Default: built-in zoxide
-  return M.get_zoxide_choices(workspace_normalized_set), true, {}
+  local choices = {}
+  local raw_choices = settings.get_choices({
+    workspace_choices = workspace_choices,
+  }) or {}
+  for _, entry in ipairs(raw_choices) do
+    local choice = normalize_suggestion(entry)
+    if choice and choice.name and not workspace_names[choice.name] then
+      table.insert(choices, choice)
+    end
+  end
+  return choices, false
 end
 
 ---Counts windows, tabs, and panes in each live workspace.

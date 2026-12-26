@@ -54,7 +54,7 @@ describe("workspace state saving", function()
     }
     package.loaded["workspace_manager.helpers"] = {
       path_sep = "/",
-      normalize_workspace_name = function(name) return name end,
+      shorten_home_path = function(name) return name end,
       canonicalize_workspace_path = function(path) return path end,
       create_directory = create_directory,
     }
@@ -85,10 +85,7 @@ describe("workspace state saving", function()
     local ok = state.save_workspace_state("saved")
 
     assert.is_true(ok)
-    assert.are.equal(
-      "/home/test/project",
-      write_state.calls[1].vals[2].path
-    )
+    assert.are.equal("/home/test/project", write_state.calls[1].vals[2].path)
   end)
 
   it("moves and removes live workspace paths", function()
@@ -111,10 +108,7 @@ describe("workspace state saving", function()
 
     state.restore_workspace_state("saved", {})
 
-    assert.are.equal(
-      "/home/test/project",
-      state.get_workspace_path("saved")
-    )
+    assert.are.equal("/home/test/project", state.get_workspace_path("saved"))
   end)
 
   it("keeps legacy saved workspaces without a path untracked", function()
@@ -129,31 +123,34 @@ describe("workspace state saving", function()
     assert.is_nil(state.get_workspace_path("legacy"))
   end)
 
-  it("caches saved paths and missing-path results after the first read", function()
-    loaded_state = {
-      workspace = "saved",
-      path = "/home/test/project",
-      window_states = { { window_id = 1 } },
-    }
+  it(
+    "caches saved paths and missing-path results after the first read",
+    function()
+      loaded_state = {
+        workspace = "saved",
+        path = "/home/test/project",
+        window_states = { { window_id = 1 } },
+      }
 
-    assert.are.equal(
-      "/home/test/project",
-      state.get_saved_workspace_path("saved")
-    )
-    assert.are.equal(
-      "/home/test/project",
-      state.get_saved_workspace_path("saved")
-    )
-    assert.are.equal(1, load_count)
+      assert.are.equal(
+        "/home/test/project",
+        state.get_saved_workspace_path("saved")
+      )
+      assert.are.equal(
+        "/home/test/project",
+        state.get_saved_workspace_path("saved")
+      )
+      assert.are.equal(1, load_count)
 
-    loaded_state = {
-      workspace = "legacy-cached",
-      window_states = { { window_id = 1 } },
-    }
-    assert.is_nil(state.get_saved_workspace_path("legacy-cached"))
-    assert.is_nil(state.get_saved_workspace_path("legacy-cached"))
-    assert.are.equal(2, load_count)
-  end)
+      loaded_state = {
+        workspace = "legacy-cached",
+        window_states = { { window_id = 1 } },
+      }
+      assert.is_nil(state.get_saved_workspace_path("legacy-cached"))
+      assert.is_nil(state.get_saved_workspace_path("legacy-cached"))
+      assert.are.equal(2, load_count)
+    end
+  )
 
   it("refreshes the saved-path cache after explicit loads and saves", function()
     loaded_state = {
@@ -204,24 +201,27 @@ describe("workspace state saving", function()
     assert.are.equal(3, load_count)
   end)
 
-  it("prunes cached paths that disappear from the saved workspace list", function()
-    loaded_state = {
-      workspace = "removed",
-      path = "/home/test/old",
-      window_states = { { window_id = 1 } },
-    }
-    state.get_saved_workspace_path("removed")
-
-    saved_entries = { "/tmp/workspace-manager-test/kept.json" }
-    state.get_saved_workspace_names()
-    loaded_state.path = "/home/test/fresh"
-
-    assert.are.equal(
-      "/home/test/fresh",
+  it(
+    "prunes cached paths that disappear from the saved workspace list",
+    function()
+      loaded_state = {
+        workspace = "removed",
+        path = "/home/test/old",
+        window_states = { { window_id = 1 } },
+      }
       state.get_saved_workspace_path("removed")
-    )
-    assert.are.equal(2, load_count)
-  end)
+
+      saved_entries = { "/tmp/workspace-manager-test/kept.json" }
+      state.get_saved_workspace_names()
+      loaded_state.path = "/home/test/fresh"
+
+      assert.are.equal(
+        "/home/test/fresh",
+        state.get_saved_workspace_path("removed")
+      )
+      assert.are.equal(2, load_count)
+    end
+  )
 
   it("propagates a state-file write failure", function()
     write_ok, write_error = false, "disk full"

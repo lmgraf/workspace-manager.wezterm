@@ -94,8 +94,8 @@ describe("workspace switcher", function()
     assert.are.equal(1, #ctx:recorded("alphabetical"))
     assert.is_true(ctx.selector.fuzzy)
     assert.are.same({
-      "C Current label  current",
-      "W Other label (2 tabs, 3 panes)",
+      "C A  current",
+      "W B (2 tabs, 3 panes)",
       "○ Saved",
       "E Named",
     }, {
@@ -104,16 +104,17 @@ describe("workspace switcher", function()
       ctx.selector.choices[3].label,
       ctx.selector.choices[4].label,
     })
-    assert.are.same({ "A", "Saved" }, {
-      ctx.selector.choices[1].id,
-      ctx.selector.choices[3].id,
-    })
+    local ids = {}
+    for _, row in ipairs(ctx.selector.choices) do
+      assert.is_nil(ids[row.id])
+      ids[row.id] = true
+    end
     assert.are.equal(
-      "Current label | ^U=unload M-a=new ^P=path ^R=rename | Esc=cancel",
+      "A | ^U=unload M-a=new ^P=path ^R=rename | Esc=cancel",
       ctx.selector.description
     )
     assert.are.equal(
-      "Current label | ^U=unload M-a=new ^P=path ^R=rename | Switch to: ",
+      "A | ^U=unload M-a=new ^P=path ^R=rename | Switch to: ",
       ctx.selector.fuzzy_description
     )
 
@@ -126,10 +127,10 @@ describe("workspace switcher", function()
     settings.switcher_keys.unload = nil
     settings.workspace_count_format = "compact"
     ctx:open()
-    assert.are.equal("W Other label (2t 3p)", ctx.selector.choices[2].label)
+    assert.are.equal("W B (2t 3p)", ctx.selector.choices[2].label)
     settings.workspace_count_format = nil
     ctx:open()
-    assert.are.equal("W Other label", ctx.selector.choices[2].label)
+    assert.are.equal("W B", ctx.selector.choices[2].label)
   end)
 
   it("formats category status and aligns custom-width icons", function()
@@ -140,8 +141,8 @@ describe("workspace switcher", function()
     ctx:open()
 
     assert.are.same({
-      "● Current label  current",
-      "● Other label (2t 3p)",
+      "● A  current",
+      "● B (2t 3p)",
       "○ Saved",
       "· Named",
     }, {
@@ -173,8 +174,8 @@ describe("workspace switcher", function()
     settings.entry_icon = ""
     ctx:open()
     assert.are.same({
-      "C  Current label  current",
-      "界 Other label",
+      "C  A  current",
+      "界 B",
       "◇  Saved",
       "   Named",
     }, {
@@ -187,7 +188,7 @@ describe("workspace switcher", function()
     settings.workspace_status_format = "words"
     ctx:open()
     assert.are.same({
-      "[live] Other label",
+      "[live] B",
       "[disk] Saved",
       "[path] Named",
     }, {
@@ -218,7 +219,7 @@ describe("workspace switcher", function()
     }
 
     ctx:open()
-    assert.are.equal("Current label | Esc=cancel", ctx.selector.description)
+    assert.are.equal("A | Esc=cancel", ctx.selector.description)
     assert_flat_format_items(ctx.formatted[ctx.selector.description])
     assert_flat_format_items(ctx.formatted[ctx.selector.fuzzy_description])
 
@@ -248,7 +249,7 @@ describe("workspace switcher", function()
     ctx.settings.filter_choices = { "/home/test/raw" }
     ctx:open()
     assert.are.equal(3, #ctx.selector.choices)
-    assert.are.equal("~/raw", ctx.selector.choices[3].id)
+    assert.is_truthy(ctx.selector.choices[3].label:find("~/raw", 1, true))
     assert.are.equal("Enter=switch | Esc=cancel", ctx.selector.description)
     assert.are.equal("Switch to: ", ctx.selector.fuzzy_description)
 
@@ -261,9 +262,9 @@ describe("workspace switcher", function()
       ctx.selector.fuzzy_description
     )
 
-    ctx.settings.filter_choices = function(choice) return choice.id == "B" end
+    ctx.settings.filter_choices = function(choice) return choice.name == "B" end
     ctx:open()
-    assert.are.same({ "B" }, { ctx.selector.choices[1].id })
+    assert.is_truthy(ctx.selector.choices[1].label:find("B", 1, true))
 
     ctx.settings.filter_choices = function() return false end
     ctx.selector = nil
@@ -274,6 +275,37 @@ describe("workspace switcher", function()
       ctx:recorded("notify")[1][1]
     )
   end)
+
+  it("resolves distinct selector rows to their own suggestion paths", function()
+    ctx.suggestions = {
+      { name = "shared", path = "~/first", kind = "suggestion" },
+      { name = "shared", path = "~/second", kind = "suggestion" },
+    }
+    ctx:open()
+    local rows = ctx.selector.choices
+    local first, second = rows[#rows - 1], rows[#rows]
+    assert.are_not.equal(first.id, second.id)
+    ctx.selector.action(ctx.window, ctx.pane, second.id, second.label)
+    assert.are.equal("shared", ctx.current)
+    assert.are.same({ "shared", "/home/test/second" }, {
+      ctx:recorded("set_path")[1][1],
+      ctx:recorded("set_path")[1][2],
+    })
+  end)
+
+  it(
+    "prefers an existing workspace when a suggestion shares its name",
+    function()
+      ctx.suggestions = {
+        { name = "B", path = "~/elsewhere", kind = "suggestion" },
+      }
+      ctx:open()
+      local row = ctx.selector.choices[#ctx.selector.choices]
+      ctx.selector.action(ctx.window, ctx.pane, row.id, row.label)
+      check_switch("B", "selected", 0)
+      assert.are.equal(0, #ctx:recorded("set_path"))
+    end
+  )
 
   it("routes live, saved, custom, path, and zoxide selections", function()
     ctx.saved_focus = true
@@ -477,41 +509,50 @@ describe("workspace switcher", function()
     end
   end)
 
-  it("unloads the current workspace into the previous live workspace", function()
-    ctx.live_workspaces = { "A", "B", "C" }
-    ctx.fake.GLOBAL.previous_workspace = "C"
+  it(
+    "unloads the current workspace into the previous live workspace",
+    function()
+      ctx.live_workspaces = { "A", "B", "C" }
+      ctx.fake.GLOBAL.previous_workspace = "C"
 
-    ctx.actions.unload_current_workspace()(ctx.window, ctx.pane)
+      ctx.actions.unload_current_workspace()(ctx.window, ctx.pane)
 
-    assert.are.equal("C", ctx.current)
-    assert.are.equal("A", ctx:recorded("save")[1][1])
-    assert.are.equal(ctx.window, ctx:recorded("save")[1][2])
-    assert.are.equal(3, #ctx:recorded("command"))
-    assert.are.same(
-      { "wezterm", "cli", "kill-pane", "--pane-id=10" },
-      ctx:recorded("command")[2][1]
-    )
-    assert.are.same(
-      { "wezterm", "cli", "kill-pane", "--pane-id=11" },
-      ctx:recorded("command")[3][1]
-    )
-    assert.are.equal(1, #ctx:recorded(event_prefix .. "unloaded"))
-    assert.are.equal("A", ctx:recorded(event_prefix .. "unloaded")[1][3])
-    assert.are.equal("A", ctx:recorded("remove_path")[1][1])
-    assert.is_nil(ctx.fake.GLOBAL.workspace_paths.A)
-    assert.is_nil(ctx.fake.GLOBAL.previous_workspace)
-  end)
+      assert.are.equal("C", ctx.current)
+      assert.are.equal("A", ctx:recorded("save")[1][1])
+      assert.are.equal(ctx.window, ctx:recorded("save")[1][2])
+      assert.are.equal(3, #ctx:recorded("command"))
+      assert.are.same(
+        { "wezterm", "cli", "kill-pane", "--pane-id=10" },
+        ctx:recorded("command")[2][1]
+      )
+      assert.are.same(
+        { "wezterm", "cli", "kill-pane", "--pane-id=11" },
+        ctx:recorded("command")[3][1]
+      )
+      assert.are.equal(1, #ctx:recorded(event_prefix .. "unloaded"))
+      assert.are.equal("A", ctx:recorded(event_prefix .. "unloaded")[1][3])
+      assert.are.equal("A", ctx:recorded("remove_path")[1][1])
+      assert.is_nil(ctx.fake.GLOBAL.workspace_paths.A)
+      assert.is_nil(ctx.fake.GLOBAL.previous_workspace)
+    end
+  )
 
-  it("does not unload the current workspace without a safe destination", function()
-    ctx.live_workspaces = { "A" }
+  it(
+    "does not unload the current workspace without a safe destination",
+    function()
+      ctx.live_workspaces = { "A" }
 
-    ctx.actions.unload_current_workspace()(ctx.window, ctx.pane)
+      ctx.actions.unload_current_workspace()(ctx.window, ctx.pane)
 
-    assert.are.equal("A", ctx.current)
-    assert.are.equal(0, #ctx:recorded("save"))
-    assert.are.equal(0, #ctx:recorded("command"))
-    assert.are.equal("No other workspace available", ctx:recorded("notify")[1][1])
-  end)
+      assert.are.equal("A", ctx.current)
+      assert.are.equal(0, #ctx:recorded("save"))
+      assert.are.equal(0, #ctx:recorded("command"))
+      assert.are.equal(
+        "No other workspace available",
+        ctx:recorded("notify")[1][1]
+      )
+    end
+  )
 
   it("keeps the current workspace open when its unload save fails", function()
     ctx.save_ok = false

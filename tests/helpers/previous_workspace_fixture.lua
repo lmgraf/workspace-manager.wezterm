@@ -20,7 +20,8 @@ function M.new()
   fake.mux = { get_active_workspace = function() return ctx.current end }
   package.loaded.wezterm = fake
 
-  local settings = { session_enabled = false }
+  local settings =
+    { session_enabled = false, show_current_workspace_in_switcher = true }
   local deps = {
     theme = {
       fg = function() return {} end,
@@ -37,35 +38,46 @@ function M.new()
       build_switcher_label = function(_, label) return label end,
     },
     helpers = {
-      normalize_workspace_name = function(name) return name, name end,
-      get_workspace_name_and_path = function(name) return name, name end,
+      expand_home_path = function(name) return name end,
+      shorten_home_path = function(name) return name end,
+      derive_workspace_name = function(name) return name end,
       directory_exists = function() return true end,
       notify = function() end,
     },
     data = {
       get_workspace_cycle_order = function()
-        return { { id = "A" }, { id = "B" }, { id = "C" } }
-      end,
-      get_workspace_choices = function()
         return {
-          { id = "A", normalized = "A", label = "A" },
-          { id = "B", normalized = "B", label = "B" },
-          { id = "C", normalized = "C", label = "C" },
           {
-            id = "Saved",
-            normalized = "Saved",
-            label = "Saved",
-            is_saved = true,
+            name = "A",
+            kind = "live",
+            access_time = 0,
+          },
+          {
+            name = "B",
+            kind = "live",
+            access_time = 0,
+          },
+          {
+            name = "C",
+            kind = "live",
+            access_time = 0,
           },
         }
       end,
-      get_custom_choices = function()
+      get_workspace_choices = function()
         return {
-          { id = "Custom", name = "Custom", label = "Custom" },
-          { id = "~/project", label = "Project" },
+          { name = "A", kind = "live" },
+          { name = "B", kind = "live" },
+          { name = "C", kind = "live" },
+          { name = "Saved", kind = "saved" },
+        }
+      end,
+      get_suggestions = function()
+        return {
+          { name = "Custom", kind = "suggestion" },
+          { name = "~/project", path = "~/project", kind = "suggestion" },
         },
-          false,
-          {}
+          false
       end,
       get_current_mux_window = function(name) return { name = name } end,
     },
@@ -77,6 +89,7 @@ function M.new()
       remove_workspace_path = function() end,
       rename_workspace_path = function() end,
       get_most_recent_saved_workspace = function() return "B" end,
+      get_saved_workspace_path = function() return ctx.saved_path end,
       load_workspace_state = function() return { window_states = {} } end,
       wait_for_stable_window = function(_, _, _, _, callback)
         ctx.pending_restore = callback
@@ -110,6 +123,7 @@ function M.new()
       end
     elseif action.kind == "InputSelector" then
       ctx.selector = action.opts.action
+      ctx.selector_choices = action.opts.choices
     elseif action.kind == "PromptInputLine" then
       ctx.prompt = action.opts.action
     end
@@ -132,13 +146,22 @@ function M.new()
     self.selector, self.prompt = nil, nil
     self.fail_switch, self.focus_during_switch = false, false
     self.pending_restore = nil
+    self.saved_path = nil
     self.events["window-focus-changed"](window, self.pane)
   end
 
   function ctx:select_workspace(name)
     actions.workspace_switcher()(window, self.pane)
     assert(self.selector, "switcher did not open")
-    self.selector(window, self.pane, name, name)
+    local row_id
+    for i, row in ipairs(self.selector_choices) do
+      if row.label:find(name, 1, true) then
+        row_id = row.id
+        break
+      end
+    end
+    assert(row_id, "missing selector row: " .. name)
+    self.selector(window, self.pane, row_id, row_id)
   end
 
   ctx:reset()
