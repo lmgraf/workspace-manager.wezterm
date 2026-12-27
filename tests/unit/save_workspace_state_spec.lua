@@ -91,6 +91,40 @@ describe("workspace state saving", function()
     )
   end)
 
+  -- WezTerm exposes nested GLOBAL tables as indexable userdata, not Lua tables.
+  local function userdata_map(values)
+    local handle = assert(io.tmpfile())
+    handle:close()
+    return debug.setmetatable(handle, {
+      __index = values,
+      __newindex = values,
+    })
+  end
+
+  it("persists a path from a GLOBAL userdata map", function()
+    wezterm.GLOBAL.workspace_paths = userdata_map({
+      saved = "/home/test/project",
+    })
+
+    assert.is_true(state.save_workspace_state("saved"))
+    assert.are.equal("/home/test/project", write_state.calls[1].vals[2].path)
+  end)
+
+  it("preserves, renames and removes paths in a GLOBAL userdata map", function()
+    local paths = userdata_map({ other = "/home/test/other" })
+    wezterm.GLOBAL.workspace_paths = paths
+
+    state.set_workspace_path("old", "/home/test/project")
+    assert.are.equal(paths, wezterm.GLOBAL.workspace_paths)
+    assert.are.equal("/home/test/other", state.get_workspace_path("other"))
+    state.rename_workspace_path("old", "new")
+    assert.is_nil(paths.old)
+    assert.are.equal("/home/test/project", paths.new)
+    state.remove_workspace_path("new")
+    assert.is_nil(paths.new)
+    assert.are.equal("/home/test/other", paths.other)
+  end)
+
   it("moves and removes live workspace paths", function()
     state.set_workspace_path("old", "/home/test/project")
 

@@ -30,12 +30,17 @@ local function prune_saved_workspace_path_cache(workspace_names)
   end
 end
 
+-- WezTerm stores nested GLOBAL tables as indexable userdata.
+local function is_workspace_path_map(paths)
+  return type(paths) == "table" or type(paths) == "userdata"
+end
+
 ---Returns the canonical creation root tracked for a live workspace.
 ---@param workspace_name string
 ---@return string?
 function M.get_workspace_path(workspace_name)
   local paths = wezterm.GLOBAL.workspace_paths
-  if type(paths) ~= "table" then return nil end
+  if not is_workspace_path_map(paths) then return nil end
   return paths[workspace_name]
 end
 
@@ -47,7 +52,7 @@ function M.set_workspace_path(workspace_name, path)
   local canonical_path = helpers.canonicalize_workspace_path(path)
   if not canonical_path then return nil end
 
-  if type(wezterm.GLOBAL.workspace_paths) ~= "table" then
+  if not is_workspace_path_map(wezterm.GLOBAL.workspace_paths) then
     wezterm.GLOBAL.workspace_paths = {}
   end
   wezterm.GLOBAL.workspace_paths[workspace_name] = canonical_path
@@ -58,7 +63,7 @@ end
 ---@param workspace_name string
 function M.remove_workspace_path(workspace_name)
   local paths = wezterm.GLOBAL.workspace_paths
-  if type(paths) == "table" then paths[workspace_name] = nil end
+  if is_workspace_path_map(paths) then paths[workspace_name] = nil end
 end
 
 ---Moves a tracked live workspace root to a new workspace name.
